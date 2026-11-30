@@ -80,9 +80,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   capped the margin at a request's output reservation. 3.19.0 adds a cap of
   its own, at the whole reservation, which is never the smaller of the two.
 - The library has required Node.js 22 since 3.19.0, and Tyr since 0.36.0.
-- The vendored tarball has 238 files. The 3.18.0 tarball that 0.34.1 through
-  0.36.0 vendored had four more than its build produced: numbered copies of
-  CommonJS files, which nothing loaded.
 - TypeScript embedders: no type that Tyr or the library exports changed.
 - No configuration, schema, route or metric name changed.
 

@@ -653,8 +653,8 @@ On Node.js 24.18.0:
 - `npm run verify:vendor-provenance` passed: the three vendored artifacts
   match their published releases;
 - `npm run docs` built the site with no errors and no warnings;
-- `npm pack --dry-run` included 68 files, approximately 184.7 kB packed and
-  753.1 kB unpacked;
+- `npm pack --dry-run` included 68 files, approximately 184.6 kB packed and
+  752.9 kB unpacked;
 - `docker build --no-cache .` built the image for `linux/arm64` with Docker
   29.8.0. Started with `config/tyr.example.yaml` mounted read-only, the
   container answered `GET /healthz` with `200`, reported
