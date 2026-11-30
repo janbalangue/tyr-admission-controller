@@ -864,6 +864,95 @@ describe("exact admission provenance", () => {
     await first;
   });
 
+  it("records the limits that admitted a call when newer limits arrive before its admit event", async () => {
+    const pools = createPools([
+      {
+        name: "same-tick",
+        modelPrefixes: ["gpt"],
+        model: "gpt-4o",
+        maxConcurrent: 2,
+        initialRevision: 1,
+        budget: 10_000,
+        adaptiveEstimation: { enabled: false },
+      },
+    ]);
+    const pool = pools.get("same-tick")!;
+    const grant: AdmissionProvenance = {
+      source: "latchflo",
+      grantId: "grant-after-admission",
+      controllerEpoch: 4,
+      revision: 2,
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    };
+
+    // async-bulkhead-llm 3.18.2 and later decide a call that finds a free slot
+    // when it is made, and emit its admit event one microtask later. These
+    // limits are applied in between.
+    const llmRequest = request("same tick");
+    let callbackRevision: number | undefined;
+    const running = pool.run(
+      llmRequest,
+      pool.prepare(llmRequest, "normal"),
+      async (_signal, context) => {
+        callbackRevision = context?.limitRevision;
+      },
+      { priority: "normal" },
+    );
+    expect(
+      pools.applyLimits([
+        {
+          pool: "same-tick",
+          limits: {
+            revision: 2,
+            maxConcurrent: 1,
+            maxQueue: 0,
+            tokenBudget: { budget: 5_000, highPriorityReserve: 0 },
+          },
+          provenance: grant,
+        },
+      ]),
+    ).toMatchObject({ applied: true });
+    await running;
+
+    expect(callbackRevision).toBe(1);
+    const evidence = pool.stats().tyr.admissionProvenance;
+    expect(evidence).toMatchObject({
+      retained: 1,
+      captureFailures: 0,
+      nextSequence: 2,
+    });
+    expect(evidence.events[0]).toMatchObject({
+      limitRevision: 1,
+      limits: {
+        revision: 1,
+        maxConcurrent: 2,
+        maxQueue: 0,
+        tokenBudget: { budget: 10_000, highPriorityReserve: 0 },
+      },
+    });
+    // The grant belongs to revision 2, which did not admit this call.
+    expect(evidence.events[0]).not.toHaveProperty("grant");
+
+    // The next call is admitted under the newer limits and their grant.
+    const nextRequest = request("next");
+    await pool.run(
+      nextRequest,
+      pool.prepare(nextRequest, "normal"),
+      async () => undefined,
+      { priority: "normal" },
+    );
+    expect(pool.stats().tyr.admissionProvenance.events[1]).toMatchObject({
+      limitRevision: 2,
+      limits: {
+        revision: 2,
+        maxConcurrent: 1,
+        maxQueue: 0,
+        tokenBudget: { budget: 5_000, highPriorityReserve: 0 },
+      },
+      grant,
+    });
+  });
+
   it("does not report observe-mode bypasses as successful admissions", async () => {
     const pools = createPools([
       {

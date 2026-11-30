@@ -8,9 +8,9 @@
 
 📖 **[Full documentation →](https://janbalangue.github.io/tyr-admission-controller/)**
 
-> **Status:** v0.36.0, pre-1.0, licensed under Apache-2.0 (see
+> **Status:** v0.36.1, pre-1.0, licensed under Apache-2.0 (see
 > [`LICENSE.txt`](LICENSE.txt)). Built on
-> [`async-bulkhead-llm@3.18.0`](https://www.npmjs.com/package/async-bulkhead-llm).
+> [`async-bulkhead-llm@3.19.1`](https://www.npmjs.com/package/async-bulkhead-llm).
 
 ---
 
@@ -137,7 +137,7 @@ docker run --rm \
   -p 127.0.0.1:8787:8787 \
   -e TYR_CONFIG_FILE=/etc/tyr/config.yaml \
   -v "$PWD/tyr.yaml:/etc/tyr/config.yaml:ro" \
-  ghcr.io/janbalangue/tyr-admission-controller:0.36.0
+  ghcr.io/janbalangue/tyr-admission-controller:0.36.1
 ```
 
 Or run it from source:

@@ -70,9 +70,11 @@ export type AdmissionProvenance = {
 /**
  * Exact, bounded evidence for one successful capacity-holding admission.
  *
- * The event is recorded at async-bulkhead-llm's admission linearization point,
- * before Tyr invokes the upstream callback. It deliberately contains no request
- * body, model prompt, identity, or client-supplied request identifier.
+ * The event is recorded when async-bulkhead-llm reports the admission, before
+ * Tyr invokes the upstream callback. It describes the admission linearization
+ * point: the revision the library captured there and the limits that revision
+ * carried. It deliberately contains no request body, model prompt, identity,
+ * or client-supplied request identifier.
  */
 export type TyrAdmissionProvenanceEvent = {
   readonly schema: "tyr.admission-provenance.v1";
@@ -87,7 +89,7 @@ export type TyrAdmissionProvenanceEvent = {
   readonly reservedTokens: number;
   /** Exact local slot/token borrowing attribution at admission time. */
   readonly resources: LLMAdmissionResources;
-  /** Exact applied limits observed at the admission linearization point. */
+  /** Exact limits of `limitRevision`, in force at the admission linearization point. */
   readonly limits: LLMAdmissionLimits;
   /** Exact Latchflo grant associated with limitRevision, when managed. */
   readonly grant?: AdmissionProvenance;
@@ -899,6 +901,54 @@ function createPool(
     }
   }
   const provenanceByRevision = new Map<number, AdmissionProvenance>();
+  // The limits each recent revision carried. async-bulkhead-llm decides a call
+  // in the step that grants its slot and emits `admit` one microtask later, so
+  // newer limits can be in force by the time the event arrives. The event
+  // names the revision that admitted the call, and its limits are read here.
+  const limitsByRevision = new Map<number, LLMAdmissionLimits>();
+  function retainLimits(applied: LLMAdmissionLimits): void {
+    limitsByRevision.set(
+      applied.revision,
+      Object.freeze({
+        revision: applied.revision,
+        maxConcurrent: applied.maxConcurrent,
+        maxQueue: applied.maxQueue,
+        ...(applied.tokenBudget === undefined
+          ? {}
+          : {
+              tokenBudget: Object.freeze({
+                budget: applied.tokenBudget.budget,
+                highPriorityReserve: applied.tokenBudget.highPriorityReserve,
+              }),
+            }),
+        ...(applied.admissionClasses === undefined
+          ? {}
+          : {
+              admissionClasses: Object.freeze(
+                Object.fromEntries(
+                  Object.entries(applied.admissionClasses).map(([name, value]) => [
+                    name,
+                    Object.freeze({ ...value }),
+                  ]),
+                ),
+              ),
+            }),
+        // Already a frozen copy made by the library.
+        ...(applied.stop === undefined ? {} : { stop: applied.stop }),
+      }) as LLMAdmissionLimits,
+    );
+    while (limitsByRevision.size > MAX_RETAINED_PROVENANCE_REVISIONS) {
+      const oldest = limitsByRevision.keys().next().value as number | undefined;
+      if (oldest === undefined) break;
+      limitsByRevision.delete(oldest);
+    }
+  }
+  // Nothing was admitted under a revision before this one: the bulkhead was
+  // created a few lines above.
+  retainLimits(bulkhead.limits());
+  bulkhead.on("reconfigure", (event) => {
+    retainLimits(event.current);
+  });
   const admissionProvenanceEvents: TyrAdmissionProvenanceEvent[] = [];
   let admissionProvenanceDropped = 0;
   let admissionProvenanceCaptureFailures = 0;
@@ -944,44 +994,17 @@ function createPool(
   bulkhead.on("admit", (event) => {
     recordAdmissionDecisionTiming("admitted", event);
 
-    // async-bulkhead-llm emits this synchronously after the concurrency slot
-    // and token reservation are both held, before any user callback runs. The
-    // currently exposed limits therefore correspond to event.limitRevision.
-    const liveLimits = bulkhead.limits();
-    if (liveLimits.revision !== event.limitRevision) {
-      // This would violate the upstream library's documented admission
-      // linearization contract. Do not publish fabricated provenance, but make
-      // the evidence loss explicit to operators and benchmark integrity gates.
+    // async-bulkhead-llm emits this before any user callback runs, with the
+    // revision it captured when the concurrency slot and the token reservation
+    // were both taken. The limits in force now may be newer than that.
+    const limits = limitsByRevision.get(event.limitRevision);
+    if (limits === undefined) {
+      // More revisions than Tyr retains were applied between the decision and
+      // this event. Do not publish fabricated provenance, but make the
+      // evidence loss explicit to operators and benchmark integrity gates.
       admissionProvenanceCaptureFailures += 1;
       return;
     }
-    const limits = Object.freeze({
-      revision: liveLimits.revision,
-      maxConcurrent: liveLimits.maxConcurrent,
-      maxQueue: liveLimits.maxQueue,
-      ...(liveLimits.tokenBudget === undefined
-        ? {}
-        : {
-            tokenBudget: Object.freeze({
-              budget: liveLimits.tokenBudget.budget,
-              highPriorityReserve: liveLimits.tokenBudget.highPriorityReserve,
-            }),
-          }),
-      ...(liveLimits.admissionClasses === undefined
-        ? {}
-        : {
-            admissionClasses: Object.freeze(
-              Object.fromEntries(
-                Object.entries(liveLimits.admissionClasses).map(([name, value]) => [
-                  name,
-                  Object.freeze({ ...value }),
-                ]),
-              ),
-            ),
-          }),
-      // Already a frozen copy made by the library.
-      ...(liveLimits.stop === undefined ? {} : { stop: liveLimits.stop }),
-    }) as LLMAdmissionLimits;
     const grant = provenanceByRevision.get(event.limitRevision);
     const record: TyrAdmissionProvenanceEvent = Object.freeze({
       schema: "tyr.admission-provenance.v1",

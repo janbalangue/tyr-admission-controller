@@ -1,15 +1,15 @@
-# Tyr 0.36.0 verification
+# Tyr 0.36.1 verification
 
-Date: 2026-11-26
+Date: 2026-11-29
 
 ## Version alignment
 
-- Tyr package version: `0.36.0`
-- Runtime version constant: `0.36.0`
-- Runtime dependency: `async-bulkhead-llm@3.18.0`
+- Tyr package version: `0.36.1`
+- Runtime version constant: `0.36.1`
+- Runtime dependency: `async-bulkhead-llm@3.19.1`
 - Transitive bulkhead dependency: `async-bulkhead-ts@1.0.1`
 - Vendored runtime artifacts:
-  - `vendor/async-bulkhead-llm-3.18.0.tgz`
+  - `vendor/async-bulkhead-llm-3.19.1.tgz`
   - `vendor/async-bulkhead-ts-1.0.1.tgz`
   - `vendor/yaml-2.9.0.tgz`
 - Package repository: `https://github.com/janbalangue/tyr-admission-controller.git`
@@ -18,16 +18,90 @@ Date: 2026-11-26
 
 ## Required release order
 
-`async-bulkhead-llm@3.18.0` was published to npm on 2026-11-23, and Tyr has
-vendored it since 0.34.1. 0.36.0 keeps that tarball. Its only changes to
-Tyr's own source are the version constant and three exported type aliases,
-described under Documentation below. Tyr's committed lockfile
-intentionally resolves the
-exact bundled `vendor/async-bulkhead-llm-3.18.0.tgz`, so the Tyr build is
+`async-bulkhead-llm@3.19.1` was published to npm on 2026-11-30 (UTC), before
+this release was built. 0.36.1 moves Tyr from 3.18.0 to 3.19.1. Its changes
+to Tyr's own source are the version constant, the way admission provenance
+reads its limits, and one comment, described under Library update below.
+Tyr's committed lockfile intentionally resolves the
+exact bundled `vendor/async-bulkhead-llm-3.19.1.tgz`, so the Tyr build is
 reproducible without the registry; the vendor artifact is not a substitute for
 publishing the declared public package version.
 `npm run verify:vendor-provenance` confirms the bundled tarball is
 byte-identical to the published one.
+
+## Library update (0.36.1)
+
+3.18.2 and 3.19.0 fix bugs and change no public API. Between them they change
+when an admission is decided, what the queue-wait timing covers, how a
+progressive hold is capped, when a queued call leaves the queue and when a
+drain resolves. 3.19.1 changes only which files the tarball contains,
+described at the end of this section. Four checks cover what the update
+means for Tyr:
+
+- **The existing suite.** All 339 tests from 0.36.0 and every executable
+  verifier pass on 3.19.1. The only edit to an existing test is the version
+  string one assertion expects.
+- **Provenance across a limits update.** 3.18.2 and later decide a call that
+  finds a free slot when it is made, and emit `admit` one microtask later.
+  0.36.0 read the limits in force when that event arrived. A new test in
+  `test/pools-v311.test.ts` starts a request at revision 1 and applies
+  revision 2 before the event. On 3.19.1 with the 0.36.0 code the test fails:
+  the pool counts one `captureFailures` and records no event. With this
+  release the event has `limitRevision: 1`, the limits of revision 1 and no
+  grant, and the next request has revision 2, its limits and its grant.
+- **The safety margin.** Tyr caps the margin at a request's output
+  reservation, and the library has capped a progressive hold at the whole
+  reservation since 3.19.0.
+  A new test in `test/progressive-reconciliation.test.ts` reserves more than
+  the 256-token margin in total and 100 tokens for output, and holds 100
+  after its first usage report. The holds of three reservation shapes, read
+  after each of five usage reports, are the same on both builds.
+- **Same output as 0.36.0.** The 0.36.0 build on 3.18.0 and this build were
+  each started with three pools and sent the same 20 requests: Chat
+  Completions, Messages and Responses, plain and streamed, two streamed
+  requests whose reservations are below the safety margin, a high-priority
+  request, a premium-class request, budget and concurrency rejections, an
+  upstream `500`, an unknown model, an observe-mode bypass, a borrowed slot
+  that outlived its 60 ms lease, a kill switch, a restore and a stale
+  revision through `control.applyLimits`, and a last request left running
+  for a bounded drain. The run recorded every reply with its admission
+  headers and body, `/stats`, `/metrics`, the 19 audit events, the applied
+  limits and the drain result: 1,811 values. Five pairs of runs showed no
+  difference in the 1,416 that were compared.
+
+The comparison leaves out the 395 values that differ between two runs of one
+build: admission ids, timestamps, the version string, the bucket and sum
+samples of the duration histograms (their counts are compared), and the retry
+hint, which is computed from wall-clock completion intervals.
+
+The same script then made three pool-level checks where the two libraries are
+meant to differ, and they did:
+
+- Four requests made in one tick, two standard and then two premium, on a
+  pool of 4 slots with 2 protected for premium. On 3.18.0 both standard
+  requests were refused with `concurrency_limit` and the constraint
+  `admission_class_protection`. On 3.19.1 all four were admitted.
+- A drain started while one request waited in the queue behind a
+  `maxConcurrent` of 0 and nothing was running. The request timed out 40 ms
+  after it was queued. On 3.18.0 the drain was still pending 400 ms after it
+  started. On 3.19.1 it resolved.
+- The provenance case above. The 0.36.0 build on 3.18.0 decided the request
+  after the update and recorded revision 2. This build records revision 1.
+
+Not measured: the size of the timing shift. Over the five runs, the mean
+queue wait of an admitted request was 8.1 µs on 3.18.0 and 6.8 µs on 3.19.1,
+and the mean decision time 48.2 µs and 49.7 µs, from 70 admissions on each.
+The direction matches the change, but the runs were not built to measure it.
+
+3.19.1 is a packaging release. The tarballs npm published for 3.18.0 through
+3.19.0 contained files that were not part of the library's build: numbered
+copies under `dist/cjs/`, such as `adaptive 2.cjs`. The 3.18.0 tarball that
+Tyr vendored from 0.34.1 to 0.36.0 had four, and the 3.19.0 tarball had 28.
+No file in the package referred to them, and Tyr imports the ESM build under
+`dist/esm/`, which had none. The 3.19.1 tarball vendored here has 238 files
+and none of the copies. It differs from the published 3.19.0 tarball in those
+28 files, `CHANGELOG.md` and `package.json`; every other file is
+byte-identical.
 
 ## Container image (0.36.0)
 
@@ -529,7 +603,7 @@ still has no synchronous control-plane call.
 
 ## Carried-forward compatibility
 
-Tyr 0.36.0 retains the native Anthropic Messages, OpenAI Chat Completions, and
+Tyr 0.36.1 retains the native Anthropic Messages, OpenAI Chat Completions, and
 OpenAI Responses routes from 0.29.0. Responses requests stay stateless unless
 `responsesState` is configured. Existing identity, routing,
 managed-mode, provenance, timing, retry-hint, and progressive-reconciliation
@@ -563,11 +637,11 @@ git diff --check
 
 ## Recorded results
 
-The full release gate passed on the development Mac on 2026-11-26, after a
-clean `npm ci` on Node.js 24.18.0. It ran on Node.js 24.18.0 in about 48
-seconds and on Node.js 22.23.1 in about 49 seconds. On each:
+The full release gate passed on the development Mac on 2026-11-29, after a
+clean `npm ci` on Node.js 24.18.0. It ran on Node.js 24.18.0 in about 44
+seconds and on Node.js 22.23.1 in about 47 seconds. On each:
 
-- 22 Vitest files passed, containing 339 tests;
+- 22 Vitest files passed, containing 341 tests;
 - every executable verifier passed, including the seven borrowed-restoration
   assertions, `verify:responses-state` and the seven `verify:stop` assertions;
 - telemetry smoke passed.
@@ -575,14 +649,23 @@ seconds and on Node.js 22.23.1 in about 49 seconds. On each:
 On Node.js 24.18.0:
 
 - both shipped YAML examples passed runtime CLI validation;
-- `git diff --check` passed, and the new files have no whitespace errors;
+- `git diff --check` passed;
 - `npm run verify:vendor-provenance` passed: the three vendored artifacts
   match their published releases;
-- `npm pack --dry-run` included 68 files, approximately 182.8 kB packed and
-  746.9 kB unpacked. The 15 files in `guides/` are new to the tarball.
+- `npm run docs` built the site with no errors and no warnings;
+- `npm pack --dry-run` included 68 files, approximately 184.7 kB packed and
+  753.1 kB unpacked;
+- `docker build --no-cache .` built the image for `linux/arm64` with Docker
+  29.8.0. Started with `config/tyr.example.yaml` mounted read-only, the
+  container answered `GET /healthz` with `200`, reported
+  `tyr_build_info{version="0.36.1"} 1` on `/metrics`, and ran
+  `async-bulkhead-llm@3.19.1`, with its 238 files, on Node.js 24.22.3 as the
+  `node` user.
 
-Nothing was run on Node.js 20, which this release no longer supports. CI was
-not run for this record.
+Not verified for 0.36.1: the `linux/amd64` image, the SBOM and provenance
+attestations, the `image` job on GitHub Actions and a pulled image. Nothing
+was run on Node.js 20, which Tyr has not supported since 0.36.0. CI was not
+run for this record.
 
 The final ZIP is checked from a fresh extraction before delivery. It excludes
 platform-specific `node_modules`; consumers install the locked development

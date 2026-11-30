@@ -60,9 +60,12 @@ monotonic `sequence`, `admittedAt`, Tyr-generated `admissionId`, `pool`,
 exact `resources` borrowing attribution, the applied `limits` snapshot
 (with `limits.stop` when the pool has a stop policy), and the
 matching managed `grant` when one
-exists. The wrapper also reports `retained`, `dropped`, `captureFailures`, and
-`nextSequence`. Benchmark consumers should require `captureFailures == 0` and
-track `sequence` gaps before treating the retained events as complete evidence.
+exists. The `limits` and the `grant` are those of `limitRevision`, the
+revision that admitted the request, also when a newer revision is applied
+before the event is recorded. The wrapper also reports `retained`, `dropped`,
+`captureFailures`, and `nextSequence`. Benchmark consumers should require
+`captureFailures == 0` and track `sequence` gaps before treating the retained
+events as complete evidence.
 Matching the event's `grant.grantId`/`limitRevision` to a committed Latchflo
 successor grant proves which allocation authorized an admission without relying
 on cross-process clock ordering. Request bodies, identity, and client-supplied
@@ -75,11 +78,13 @@ pool name, configured admission-class ID, provider shape, priority, status
 class, outcome, and enumerated reason. Model strings, request IDs, admission
 IDs, grant IDs, and tenant-supplied identity values never become metric labels.
 
-Tyr 0.36.0 carries forward two admission-path histograms.
-`tyr_admission_decision_seconds` measures synchronous local decision work and
-**excludes** the awaited local concurrency acquire.
-`tyr_admission_queue_wait_seconds` measures that acquire wait separately. Both
-are emitted only for enforce-mode admission decisions and are split by
+Tyr 0.36.1 carries forward two admission-path histograms.
+`tyr_admission_decision_seconds` measures local decision work and
+**excludes** the wait for a local concurrency slot.
+`tyr_admission_queue_wait_seconds` measures that wait separately. Since
+0.36.1 the wait ends when the slot is granted, so the reservation made in
+that step and the resumption of the request after it count as decision work.
+Both are emitted only for enforce-mode admission decisions and are split by
 `pool`, `outcome` (`admitted` or `rejected`), and bounded `admission_class`.
 Use each histogram's `_sum` / `_count` for the per-outcome mean; do not pool
 admitted and rejected decisions because their mixes can differ across arms. The

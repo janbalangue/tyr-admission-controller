@@ -10,7 +10,7 @@ Since 0.36.0, each release is published to the GitHub Container Registry for
 `linux/amd64` and `linux/arm64`:
 
 ```bash
-docker pull ghcr.io/janbalangue/tyr-admission-controller:0.36.0
+docker pull ghcr.io/janbalangue/tyr-admission-controller:0.36.1
 ```
 
 Each image is tagged with its exact version only; there is no `latest` tag.
@@ -23,7 +23,7 @@ mutable `latest` tag.
 ## Build the image yourself
 
 ```bash
-docker build -t tyr-admission-controller:0.36.0 .
+docker build -t tyr-admission-controller:0.36.1 .
 ```
 
 The source tree must include the committed `vendor/` directory. Run `npm run verify:vendor` before building or publishing a source archive.
@@ -40,7 +40,7 @@ docker run --rm \
   -p 127.0.0.1:8787:8787 \
   -e TYR_CONFIG_FILE=/etc/tyr/config.yaml \
   -v "$PWD/tyr.yaml:/etc/tyr/config.yaml:ro" \
-  tyr-admission-controller:0.36.0
+  tyr-admission-controller:0.36.1
 ```
 
 A configuration that uses `responsesState` also needs a writable mount for the

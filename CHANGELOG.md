@@ -8,6 +8,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-11-29
+
+### Changed
+
+- Updated the exact vendored runtime dependency from
+  `async-bulkhead-llm@3.18.0` to `async-bulkhead-llm@3.19.1`. This also brings
+  in 3.18.1, a documentation release, 3.18.2 and 3.19.0. 3.19.1 changes no
+  code: it removes files from the published tarball that were not part of the
+  library's build. The tarball in `vendor/` is the artifact npm published.
+  The library fixes below reach Tyr with it.
+  - Requests that reach a pool in the same tick are no longer refused under a
+    class's `protectedConcurrent` floor when capacity covers them. Before, a
+    request inside its own class's floor was counted for a moment as a
+    borrower of shared capacity, and a request decided in that moment could
+    get `429 concurrency_limit`. Token floors were not affected, and no
+    request was admitted past a limit.
+  - A request that finds a free slot is decided when it is made, and a queued
+    request when its slot is granted. Its token and class reservations are
+    made in that step, not one microtask later.
+  - A queued request that times out or is aborted leaves the queue at once.
+    Before, its entry and its request body stayed in memory until every
+    request ahead of it in the queue had been served.
+  - `Pool.drain` and `Pools.drain` resolve when the last queued request behind
+    a zero `maxConcurrent` times out or is aborted. Before, such a drain
+    stayed pending although nothing was running or waiting.
+- Admission provenance events take their `limits` from the revision that
+  admitted the request. The library now reports an admission one microtask
+  after it decides it, so a limits update can be applied in between. Tyr read
+  the limits in force when the report arrived; on 3.18.2 and later that would
+  have counted such a request under `captureFailures` and recorded no event
+  for it.
+  Tyr keeps the limits of each pool's 64 most recent revisions for this.
+- `tyr_admission_queue_wait_seconds` ends when the slot is granted. The
+  reservation made in that step and the resumption of the request after it now
+  count toward `tyr_admission_decision_seconds`. For a request that does not
+  queue, that moves one microtask hop from the first histogram to the second.
+
+### Added
+
+- A test that a request decided before a limits update, and reported after
+  it, has a provenance event with the limits and revision that admitted it.
+- A test that a request with a large input and a small output reservation
+  holds its output reservation after its first usage report.
+
+### Compatibility
+
+- The 0.36.0 build on 3.18.0 and this build were driven with the same 20
+  requests, covering all three provider routes, streaming, two streamed
+  requests with reservations below the safety margin, a high-priority and a
+  premium-class request, rejections, an upstream `500`, a borrowed-slot
+  deadline, observe mode, runtime limit updates and a bounded drain.
+  Everything they returned and reported matched, apart from ids, timestamps,
+  timings, the retry hint and the version.
+- The differences from 0.36.0 need requests or limits updates that land in
+  the same tick, or a drain without a close:
+  - A burst of requests under a `protectedConcurrent` floor that capacity
+    covers is admitted in full.
+  - A request decided before a limits update that is applied in the same tick
+    keeps the revision that admitted it, in `x-admission-revision`, its audit
+    event and its provenance event. On 3.18.0 it was decided after the update
+    and carried the newer revision.
+  - A request refused for the token budget because of a reservation made in
+    the same tick no longer takes a concurrency slot first, so
+    `bulkhead.totalAdmitted` and `bulkhead.totalReleased` in `/stats` do not
+    count it.
+  - A drain behind a zero `maxConcurrent` resolves as described above. Tyr's
+    own shutdown closes its pools before it drains them, which rejects every
+    queued request, so it was not affected.
+- The progressive safety margin behaves as in 0.36.0. Since 0.35.0 Tyr has
+  capped the margin at a request's output reservation. 3.19.0 adds a cap of
+  its own, at the whole reservation, which is never the smaller of the two.
+- The library has required Node.js 22 since 3.19.0, and Tyr since 0.36.0.
+- The vendored tarball has 238 files. The 3.18.0 tarball that 0.34.1 through
+  0.36.0 vendored had four more than its build produced: numbered copies of
+  CommonJS files, which nothing loaded.
+- TypeScript embedders: no type that Tyr or the library exports changed.
+- No configuration, schema, route or metric name changed.
+
 ## [0.36.0] - 2026-11-26
 
 ### Added

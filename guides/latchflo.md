@@ -68,7 +68,7 @@ controlPlane:
   metadata:
     region: us-west
     zone: us-west-2a
-    version: 0.36.0
+    version: 0.36.1
     endpoint: http://tyr-a:8787
     labels:
       environment: demo
@@ -97,7 +97,7 @@ bounded by `requestTimeoutMs`.
 ## Demand-aware Latchflo heartbeats
 
 Tyr automatically derives one snapshot per managed pool from its existing
-statistics. Tyr 0.36.0 carries forward bounded per-class demand in that additive
+statistics. Tyr 0.36.1 carries forward bounded per-class demand in that additive
 heartbeat while preserving the original pool-level fields:
 
 ```json
@@ -152,7 +152,7 @@ identity values never become heartbeat keys. `protected*` and `borrowed*` fields
 report current use of the active floor and shared remainder. They are telemetry,
 not a request for Tyr to resize its own limits.
 
-Tyr 0.36.0 advertises `admissionClassDemand: true`,
+Tyr 0.36.1 advertises `admissionClassDemand: true`,
 `grantOccupancyAck: true`, `admissionClassOccupancyAck: true`, and the additive
 `borrowedAdmissionSlotDeadlines: true` capability at registration. Older control
 planes that ignore unknown capability and nested evidence fields remain
@@ -187,7 +187,7 @@ The acknowledgement's `occupancy` object is additive observability evidence;
 Latchflo 0.10.0 does not need to trust it to commit a transfer. The fresh
 post-ack heartbeat remains the authoritative proof used by that control plane.
 
-Tyr 0.36.0 applies the same ordering to restrictive class-only changes. When a
+Tyr 0.36.1 applies the same ordering to restrictive class-only changes. When a
 protected floor is restored, the newly protected capacity reduces the shared
 remainder. Tyr therefore keeps publishing bounded class evidence until the sum
 of `borrowedConcurrent` fits within the desired shared concurrency remainder and,

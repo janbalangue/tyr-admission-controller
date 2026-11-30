@@ -9,7 +9,7 @@ uses more tokens than it reserved only widens its hold, a lowered limit waits
 for running requests to finish, and a bounded shutdown closes connections at
 its deadline. Since 0.35.0 a deployment can opt in to stopping admitted
 requests in those three situations. Stops are made by
-`async-bulkhead-llm@3.18.0`.
+`async-bulkhead-llm@3.19.1`.
 
 ```yaml
 shutdown:

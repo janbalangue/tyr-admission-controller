@@ -77,6 +77,38 @@ describe("progressive streaming reconciliation", () => {
     });
   });
 
+  it("holds the output reservation, not the margin, once a large input is reported", async () => {
+    // async-bulkhead-llm 3.19.0 caps a progressive hold at the whole
+    // reservation. This request reserves more than the 256-token margin in
+    // total but less than it for output, so only Tyr's own cap applies.
+    const pools = createPools([{
+      name: "large-input", modelPrefixes: ["gpt"], model: "gpt-4o",
+      maxConcurrent: 1, budget: 10_000, adaptiveEstimation: { enabled: false },
+    }]);
+    const pool = pools.get("large-input")!;
+    const largeInput: LLMRequest = {
+      model: "gpt-4o",
+      messages: [{ role: "user", content: "x".repeat(4000) }],
+      max_tokens: 100,
+    };
+    const prepared = pool.prepare(largeInput, "normal");
+    const reservation = prepared.reservation!;
+    expect(reservation.maxOutput).toBe(100);
+    expect(reservation.reserved).toBeGreaterThan(256);
+
+    await pool.run(largeInput, prepared, async (_signal, context) => {
+      const first = context!.reportUsage({ input: reservation.input, output: 0 });
+      expect(first.held).toBe(100);
+      expect(pool.stats().tokenBudget?.inFlightTokens).toBe(100);
+      return { usage: { input: reservation.input, output: 100 } };
+    }, { priority: "normal", getUsage: (value) => value.usage });
+
+    expect(pool.stats().tokenBudget).toMatchObject({
+      inFlightTokens: 0,
+      totalOverrun: 0,
+    });
+  });
+
   it("rejects invalid progressive configuration", () => {
     expect(() => createPools([{
       name: "missing-budget", modelPrefixes: ["gpt"], model: "gpt-4o",

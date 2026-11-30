@@ -66,7 +66,7 @@ src/
   index.ts          validated process entrypoint and managed-mode lifecycle
   latchflo.ts        built-in Latchflo agent, retry, readiness, demand heartbeat, and token persistence
   demand.ts          accepted-heartbeat demand deltas derived from live pool statistics
-  pools.ts          v3.18 policy runtime, progressive reconciliation, versioned limits, stop policy, observe mode, and drain
+  pools.ts          v3.19 policy runtime, progressive reconciliation, versioned limits, stop policy, observe mode, and drain
   routing.ts        protected peer snapshots and request-specific replica selection
   responses-state.ts response memory for Responses follow-ups and its state file
   server.ts         HTTP proxy, routing, admission, telemetry, timeouts, and shutdown

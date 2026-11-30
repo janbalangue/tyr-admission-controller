@@ -37,11 +37,13 @@ export type ProgressiveUsageReconcilerOptions = {
  *
  * The safety margin is `outputSafetyMarginTokens`, capped at the request's
  * output reservation. It keeps part of the output the request reserved, so
- * it cannot be larger than that reservation. Uncapped, a request that
- * reserved fewer tokens than the margin would hold the whole margin after its
- * first report: more than it was admitted with, which the pool counts as
- * overrun and which, under a stop policy, would stop a request that used
- * nothing beyond its reservation.
+ * it cannot be larger than that reservation. async-bulkhead-llm 3.19.0 caps
+ * a progressive hold at the call's whole reservation, input included, so a
+ * margin can no longer be counted as overrun or stop a request that used
+ * nothing beyond its reservation. The cap here is tighter. Without it, a
+ * request that reserved less output than the margin would hold up to the
+ * whole margin after its first report, and so keep input tokens the provider
+ * has already processed.
  */
 export function createProgressiveUsageReconciler(
   options: ProgressiveUsageReconcilerOptions,

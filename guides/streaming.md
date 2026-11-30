@@ -5,7 +5,7 @@ title: Streaming reconciliation
 # Streaming reconciliation
 
 Progressive reconciliation, introduced in Tyr 0.22, uses the current
-`async-bulkhead-llm@3.18.0` runtime to account for the work still ahead
+`async-bulkhead-llm@3.19.1` runtime to account for the work still ahead
 instead of retaining tokens the provider has already processed. For a
 streaming request, the first cumulative input report returns the completed
 input reservation. Later cumulative output reports shrink the remaining
@@ -26,6 +26,6 @@ pools:
 coalescing, and early-release counters. Disable the block explicitly to retain
 the conservative 3.12 hold behavior. Streams without cumulative provider usage
 remain conservative automatically. The repository lockfile resolves the bundled
-`vendor/async-bulkhead-llm-3.18.0.tgz` and
+`vendor/async-bulkhead-llm-3.19.1.tgz` and
 `vendor/async-bulkhead-ts-1.0.1.tgz`, so the release can be built before those
 artifacts are fetched from a public registry.

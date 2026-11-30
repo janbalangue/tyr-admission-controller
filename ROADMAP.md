@@ -2,8 +2,8 @@
 
 Tyr is an LLM admission controller. Its purpose is to prevent concurrent AI workloads from overcommitting finite provider or inference capacity by reserving token capacity before upstream execution begins.
 
-This roadmap prioritizes the shortest path from the current `v0.36.0`
-release, the first with a published container image, to a commercially credible product. It
+This roadmap prioritizes the shortest path from the current `v0.36.1`
+release to a commercially credible product. It
 assumes one experienced TypeScript/backend engineer, automated tests and
 documentation for every milestone, and no custom management UI before
 `v1.0.0`.
@@ -25,7 +25,7 @@ The initial commercial promise is:
 5. **Control cardinality.** Tenant, application, model, and request identifiers must not create unbounded metric labels or bulkhead instances.
 6. **Preserve a small data plane.** Authentication, admission, forwarding, and telemetry belong in the gateway; historical analytics and fleet coordination may live outside it.
 
-## Current baseline: v0.36.0
+## Current baseline: v0.36.1
 
 The current release provides:
 
@@ -55,7 +55,7 @@ The current release provides:
   `tyr.diagnostic.v1` event.
 - Anthropic Messages, OpenAI Chat Completions, and OpenAI Responses proxy routes.
 - Model-prefix routing to independently configured local pools.
-- A v3.18 pool policy runtime using exact reservation previews, native observe
+- A v3.19 pool policy runtime using exact reservation previews, native observe
   mode, and complete versioned admission-limit snapshots.
 - Optional wall-clock leases for borrowed local admission slots, with split
   concurrency/token accounting and resource-specific restoration evidence.
@@ -525,6 +525,20 @@ Outcome:
 - Tyr keeps its pre-upstream token-reservation guarantee explicit rather than
   pretending unseen provider-managed state can be estimated safely.
 
+### v0.36.1 — async-bulkhead-llm 3.19.1 — shipped 2026-11-29
+
+- Updated the vendored `async-bulkhead-llm` from 3.18.0 to 3.19.1, which also brings in the documentation release 3.18.1, the admission-class fix of 3.18.2 and the fixes of 3.19.0. 3.19.1 itself only removes stray files from the published tarball.
+- Requests that arrive in the same tick are no longer refused under a class's concurrency floor when capacity covers them.
+- A queued request that gives up leaves the queue at once, and a drain behind a zero limit resolves when the last queued request has left.
+- Admission provenance events take their limits from the revision that admitted the request, because the library now reports an admission one microtask after deciding it.
+- Requests, responses, `/stats`, `/metrics` and audit events match 0.36.0 for requests that do not land in the same tick.
+
+Outcome:
+
+- Tyr runs on the library release that decides an admission in one synchronous step.
+
+Not in this release: any new configuration, route or metric.
+
 ### v0.36.0 — Published container image and documentation site — shipped 2026-11-26
 
 - A release tag publishes the container image to the GitHub Container Registry at `ghcr.io/janbalangue/tyr-admission-controller`, for `linux/amd64` and `linux/arm64`, tagged with its exact version and carrying an SBOM and build provenance.
@@ -631,7 +645,7 @@ Outcome:
 
 ### v1.0.0 — Supported production release
 
-**Timing:** After v0.36.0 and sufficient design-partner validation.
+**Timing:** After v0.36.1 and sufficient design-partner validation.
 **Goal:** Provide a stable, documented, supportable product for production design partners.
 
 Planned work:
