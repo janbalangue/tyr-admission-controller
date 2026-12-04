@@ -780,9 +780,64 @@ pools:
       loadRuntimeConfig({
         TYR_CONFIG_FILE: path,
         TOKEN_BUDGET: "1000",
-        PORT: "9999",
+        MAX_CONCURRENT: "4",
       }),
-    ).toThrow(/cannot be combined.*TOKEN_BUDGET.*PORT|cannot be combined.*PORT.*TOKEN_BUDGET/);
+    ).toThrow(
+      /cannot be combined.*TOKEN_BUDGET.*MAX_CONCURRENT|cannot be combined.*MAX_CONCURRENT.*TOKEN_BUDGET/,
+    );
+  });
+
+  // The next tests cover PORT, which hosts such as Cloud Run set for the
+  // container that serves requests. This file leaves server.port out.
+  const withoutServerPort = `
+version: 1
+upstreams:
+  openai:
+    baseUrl: https://api.openai.com
+pools:
+  - name: pool
+    modelPrefixes: [gpt]
+    estimatorModel: gpt-4o
+    maxConcurrent: 1
+`;
+
+  it("listens on the host's PORT when the file leaves server.port out", () => {
+    const path = tempConfig(withoutServerPort);
+    expect(loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: "8080" }).port).toBe(8080);
+    expect(loadRuntimeConfig({ TYR_CONFIG_FILE: path }).port).toBe(8787);
+    expect(loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: " " }).port).toBe(8787);
+  });
+
+  it("accepts a PORT that matches server.port and refuses one that differs", () => {
+    const path = tempConfig(validConfig);
+    expect(loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: "9090" }).port).toBe(9090);
+    expect(() => loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: "8080" })).toThrow(
+      /server\.port is 9090 but the environment sets PORT=8080/,
+    );
+  });
+
+  it("validates PORT in file mode", () => {
+    const path = tempConfig(withoutServerPort);
+    expect(() => loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: "70000" })).toThrow(
+      /PORT must be an integer <= 65535/,
+    );
+    expect(() => loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: "http" })).toThrow(
+      /PORT must be an integer/,
+    );
+  });
+
+  it("still refuses the other legacy variables when PORT is set", () => {
+    const path = tempConfig(validConfig);
+    expect(() =>
+      loadRuntimeConfig({ TYR_CONFIG_FILE: path, PORT: "9090", TOKEN_BUDGET: "1000" }),
+    ).toThrow(/legacy configuration variable: TOKEN_BUDGET$/);
+  });
+
+  it("does not consult PORT when a file is loaded directly", () => {
+    expect(loadRuntimeConfigFile(tempConfig(validConfig), { PORT: "8080" }).port).toBe(9090);
+    expect(loadRuntimeConfigFile(tempConfig(withoutServerPort), { PORT: "8080" }).port).toBe(
+      8787,
+    );
   });
 
   it("preserves legacy environment configuration when no file is selected", () => {

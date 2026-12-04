@@ -17,6 +17,11 @@ const latencyMs = Number(args.get("latency-ms") ?? 500);
 const maxOutputTokens = 64;
 
 const stats = { capacity, inFlight: 0, peakInFlight: 0, served: 0, rejected: 0 };
+// One entry per request slot, for the live demo page (GET /slots): which
+// caller holds the slot and since when. A caller names itself in the request's
+// `user` field; the evaluation leaves that field unset.
+const slots = Array.from({ length: capacity }, () => null);
+let admissions = 0;
 
 function sendJson(res, status, body, headers = {}) {
   const payload = JSON.stringify(body);
@@ -87,6 +92,14 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://provider").pathname;
   if (req.method === "GET" && path === "/healthz") return sendJson(res, 200, { ok: true });
   if (req.method === "GET" && path === "/stats") return sendJson(res, 200, stats);
+  if (req.method === "GET" && path === "/slots") {
+    const now = Date.now();
+    return sendJson(res, 200, {
+      capacity,
+      latencyMs,
+      slots: slots.map((slot) => slot && { id: slot.id, caller: slot.caller, ageMs: now - slot.startedAt }),
+    });
+  }
   if (req.method === "POST" && path === "/stats/reset") {
     Object.assign(stats, { peakInFlight: stats.inFlight, served: 0, rejected: 0 });
     return sendJson(res, 200, stats);
@@ -126,6 +139,14 @@ const server = createServer(async (req, res) => {
 
   stats.inFlight += 1;
   stats.peakInFlight = Math.max(stats.peakInFlight, stats.inFlight);
+  // inFlight was below capacity, so a slot is free.
+  const slot = slots.indexOf(null);
+  admissions += 1;
+  slots[slot] = {
+    id: admissions,
+    caller: typeof body.user === "string" ? body.user.slice(0, 32) : null,
+    startedAt: Date.now(),
+  };
   try {
     const requested =
       kind === "chat" ? (body.max_completion_tokens ?? body.max_tokens) : body.max_output_tokens;
@@ -140,6 +161,7 @@ const server = createServer(async (req, res) => {
     stats.served += 1;
   } finally {
     stats.inFlight -= 1;
+    slots[slot] = null;
   }
 });
 

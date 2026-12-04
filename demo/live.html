@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tyr live demo</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  /* Served by demo/live.mjs (npm run demo), or written out with a recording
+     inside it by demo/export.mjs. One file, no network requests beyond its
+     own origin, and every address in it is relative, so it works from any
+     folder of a site. Blue is always the interactive callers and orange is
+     always the batch callers; nothing else on the page uses either color. */
+
+  /* The variable font, weights 100 to 700, from the
+     @fontsource-variable/ibm-plex-sans dev dependency. */
+  @font-face {
+    font-family: "IBM Plex Sans";
+    font-style: normal;
+    font-weight: 100 700;
+    font-display: swap;
+    src: url("fonts/ibm-plex-sans.woff2") format("woff2");
+  }
+
+  :root {
+    color-scheme: light dark;
+    --surface: #ffffff;
+    --band: #eef1f4;
+    --track: #dbe1e7;
+    --ink: #18212b;
+    --ink-2: #5a6572;
+    --grid: #e6e9ed;
+    --axis: #bfc6ce;
+    --wash: rgb(24 33 43 / 0.07);
+    --interactive: #257de0;
+    --batch: #f47230;
+    --other: #8a94a0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #1b2027;
+      --band: #242b34;
+      --track: #353e4a;
+      --ink: #e8ecf1;
+      --ink-2: #98a2af;
+      --grid: #2b323b;
+      --axis: #46505c;
+      --wash: rgb(232 236 241 / 0.08);
+      --interactive: #338ced;
+      --batch: #e76624;
+      --other: #6f7a87;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font: 15px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .page { max-width: 1120px; margin: 0 auto; padding: 40px 28px 56px; }
+  h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
+  h2 { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 600; }
+  p { margin: 0; }
+  .intro p { margin-top: 10px; max-width: 68ch; }
+  .quiet { color: var(--ink-2); font-size: 13px; }
+  a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* The page demo/export.mjs writes replays a recording. Its body has the
+     class "recorded", which picks the wording that fits and shows the caller
+     counts as plain figures: a recording has no sliders to move. */
+  .recorded .when-live, body:not(.recorded) .when-recorded { display: none; }
+
+  /* Controls: one row above everything they change. */
+  .controls { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: flex-end; margin-top: 28px; }
+  .controls fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .controls legend, .dial-name { padding: 0; font-size: 13px; color: var(--ink-2); }
+  .segmented { display: inline-flex; margin-top: 6px; padding: 3px; border: 1px solid var(--axis); border-radius: 9px; }
+  .segmented input { position: absolute; opacity: 0; pointer-events: none; }
+  .segmented span { display: block; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  .segmented input:checked + span { background: var(--ink); color: var(--surface); }
+  .segmented input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .dial { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; width: 220px; }
+  .dial output { font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Drawn here, not by the browser: with accent-color alone, Chrome gives the
+     orange slider a dark track and the blue one a light track. --fill is the
+     slider's position, set by the script. */
+  .dial input { grid-column: 1 / -1; width: 100%; height: 18px; margin: 6px 0 3px; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .dial-interactive { --dial: var(--interactive); }
+  .dial-batch { --dial: var(--batch); }
+  .dial input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--dial) var(--fill, 50%), var(--track) var(--fill, 50%)); }
+  .dial input::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--surface); border-radius: 50%; background: var(--dial); -webkit-appearance: none; }
+  .dial input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+  .dial input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--dial); }
+  .dial input::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--surface); border-radius: 50%; background: var(--dial); }
+  .dial input:disabled { cursor: default; }
+  /* The two dials sit in the row as if this box were not there. In a
+     recording they are two figures, one under the other. */
+  .dials { display: contents; }
+  .recorded .dials { display: grid; gap: 4px; }
+  .recorded .dial { width: auto; }
+  .recorded .dial input { display: none; }
+  .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 3px; }
+  .key { display: inline-block; width: 14px; height: 2px; margin-right: 7px; border-radius: 1px; vertical-align: middle; }
+  .interactive { background: var(--interactive); }
+  .batch { background: var(--batch); }
+
+  .notice { margin-top: 20px; padding: 10px 14px; border-radius: 8px; background: var(--ink); color: var(--surface); }
+  .stale .live { opacity: 0.45; }
+
+  /* The provider's slots, as a strip that holds still. Interactive callers
+     fill it from the left and batch callers from the right, so a change moves
+     one cell at an edge instead of recoloring cells all along it. */
+  .band { margin-top: 28px; padding: 24px 28px 28px; border-radius: 14px; background: var(--band); }
+  .band-head { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
+  .band-head h2 span { font-weight: 400; color: var(--ink-2); }
+  .held { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .held b { margin-left: 6px; font-weight: 600; color: var(--ink); }
+  .swatch.other { background: var(--other); }
+  .swatch.free { background: var(--track); }
+  /* --strength: how much of a caller's color a held cell gets. Less than the
+     swatches, because this much color at full strength is tiring, and less
+     again on a dark page, where it glares. */
+  .slots { --strength: 90%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 16px; }
+  @media (prefers-color-scheme: dark) {
+    .slots { --strength: 80%; }
+  }
+  .cell { height: 40px; border-radius: 7px; background: var(--track); transition: background-color 320ms ease; }
+  .cell[data-kind="interactive"] { background: color-mix(in oklab, var(--interactive) var(--strength), var(--band)); }
+  .cell[data-kind="batch"] { background: color-mix(in oklab, var(--batch) var(--strength), var(--band)); }
+  .cell[data-kind="other"] { background: var(--other); }
+  .band-foot { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px 48px; margin-top: 24px; }
+  .band-foot p { max-width: 62ch; }
+  .classes { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .classes caption { padding-bottom: 6px; text-align: left; font-size: 15px; font-weight: 600; }
+  .classes th, .classes td { padding: 5px 0 5px 16px; text-align: right; font-weight: 400; }
+  .classes th:first-child { padding-left: 0; text-align: left; }
+  .classes thead th { color: var(--ink-2); }
+  .classes tbody tr { border-top: 1px solid var(--track); }
+  .classes-note { margin-top: 8px; }
+
+  /* Charts. */
+  .charts-note { margin-top: 40px; }
+  .charts-note .swatch { background: var(--wash); outline: 1px solid var(--axis); outline-offset: -1px; }
+  .headline { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px 36px; align-items: end; margin-top: 20px; }
+  .hero { margin-top: 6px; font-size: 68px; line-height: 1; font-weight: 600; letter-spacing: -0.02em; }
+  .hero-detail { margin-top: 10px; color: var(--ink-2); font-size: 14px; }
+  .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 36px; margin-top: 40px; }
+  figure { margin: 0; min-width: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 6px 0 4px; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+  .legend strong { margin-left: 4px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart { display: block; width: 100%; border-radius: 4px; touch-action: pan-y; }
+  .chart text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart .grid { stroke: var(--grid); }
+  .chart .base { stroke: var(--axis); }
+  .chart .shade { fill: var(--wash); }
+  .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .area { opacity: 0.1; }
+  .chart .dot { stroke: var(--surface); stroke-width: 2; }
+  .chart .cross { stroke: var(--ink-2); }
+  .chart .s-interactive { stroke: var(--interactive); }
+  .chart .f-interactive { fill: var(--interactive); }
+  .chart .s-batch { stroke: var(--batch); }
+  .chart .f-batch { fill: var(--batch); }
+
+  .tooltip { position: fixed; z-index: 2; max-width: 260px; padding: 8px 11px; border-radius: 8px; background: var(--ink); color: var(--surface); font-size: 13px; pointer-events: none; }
+  .tooltip p { opacity: 0.75; }
+  .tooltip ul { margin: 4px 0 0; padding: 0; list-style: none; }
+  .tooltip strong { margin-right: 6px; font-variant-numeric: tabular-nums; }
+
+  .table-view { margin-top: 36px; }
+  .table-view summary { width: fit-content; cursor: pointer; border-radius: 4px; }
+  .table-scroll { max-height: 340px; margin-top: 12px; overflow: auto; }
+  .seconds { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .seconds th, .seconds td { padding: 4px 0 4px 18px; text-align: right; font-weight: 400; white-space: nowrap; }
+  .seconds th:first-child, .seconds td:first-child, .seconds .left { text-align: left; }
+  .seconds th:first-child, .seconds td:first-child { padding-left: 0; }
+  .seconds thead th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2); vertical-align: bottom; }
+  .seconds tbody tr { border-top: 1px solid var(--grid); }
+
+  footer { margin-top: 36px; max-width: 80ch; }
+  footer p + p { margin-top: 8px; }
+  footer strong { font-weight: 600; white-space: nowrap; }
+
+  @media (max-width: 860px) {
+    .band-foot, .headline, .trio { grid-template-columns: minmax(0, 1fr); }
+    .headline { align-items: start; }
+  }
+  @media (max-width: 620px) {
+    .page { padding: 24px 16px 40px; }
+    .band { padding: 18px 16px 20px; }
+    .slots { gap: 5px; }
+    .cell { height: 34px; border-radius: 6px; }
+    .hero { font-size: 56px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cell { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="intro">
+    <h1>Interactive and batch callers sharing one provider</h1>
+    <p class="when-live">A mock provider on this machine serves <span class="capacity">8</span> requests at a time and answers 429 to anything more. Send the same callers straight to it, then through Tyr, and watch who gets served. No request leaves this machine.</p>
+    <p class="when-recorded">This page replays a recorded run of Tyr, a proxy that decides which LLM requests run before the provider is called. A mock provider serves <span class="capacity">8</span> requests at a time and answers 429 to anything more. The same callers were sent straight to it, then through Tyr. Switch between the two and watch who gets served.</p>
+  </header>
+
+  <form class="controls" id="controls" aria-label="Demo controls">
+    <fieldset>
+      <legend>Send requests</legend>
+      <div class="segmented">
+        <label><input type="radio" name="route" value="direct" checked><span>Straight to the provider</span></label>
+        <label><input type="radio" name="route" value="tyr"><span>Through Tyr</span></label>
+      </div>
+    </fieldset>
+    <div class="dials">
+      <label class="dial dial-interactive">
+        <span class="dial-name"><span class="swatch interactive"></span>Interactive callers</span>
+        <output id="interactive-count">3</output>
+        <input type="range" name="interactive" min="0" max="8" step="1" value="3">
+      </label>
+      <label class="dial dial-batch">
+        <span class="dial-name"><span class="swatch batch"></span>Batch callers</span>
+        <output id="batch-count">24</output>
+        <input type="range" name="batch" min="0" max="48" step="1" value="24">
+      </label>
+    </div>
+  </form>
+
+  <p class="notice" id="notice" role="status" hidden></p>
+  <noscript><p class="notice">This page needs JavaScript to show the demo.</p></noscript>
+
+  <div class="live">
+    <section class="band" aria-labelledby="slots-title">
+      <div class="band-head">
+        <h2 id="slots-title">Provider slots <span>over the last second</span></h2>
+        <p class="held" id="slots-summary">Waiting for the provider.</p>
+      </div>
+      <div class="slots" id="slots" role="img" aria-label="The provider's slots"></div>
+      <div class="band-foot">
+        <p id="route-caption"></p>
+        <div>
+          <table class="classes">
+            <caption>Tyr's admission classes</caption>
+            <thead>
+              <tr><th scope="col">Class</th><th scope="col">In flight</th><th scope="col">Slots kept for it</th><th scope="col">Most it may hold</th></tr>
+            </thead>
+            <tbody id="classes-body"></tbody>
+          </table>
+          <p class="quiet classes-note" id="classes-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <p class="quiet charts-note">The charts cover the last 90 seconds, one point per second. <span class="swatch"></span>Shaded spans were sent through Tyr. The figures beside each name average the last 10 seconds.</p>
+
+    <section class="headline" aria-labelledby="share-title">
+      <div>
+        <h2 id="share-title">Interactive requests completed</h2>
+        <p class="hero" id="hero">—</p>
+        <p class="hero-detail" id="hero-count">Waiting for the first second of traffic.</p>
+        <p class="hero-detail" id="hero-latency"></p>
+      </div>
+      <figure>
+        <svg class="chart" id="chart-share" role="img" tabindex="0" aria-label="Share of interactive requests completed, per second, over the last 90 seconds"></svg>
+      </figure>
+    </section>
+
+    <section class="trio">
+      <figure>
+        <h2>Requests completed per second</h2>
+        <ul class="legend" id="legend-completed">
+          <li><span class="key interactive"></span>Interactive<strong data-cls="interactive">0.0</strong></li>
+          <li><span class="key batch"></span>Batch<strong data-cls="batch">0.0</strong></li>
+        </ul>
+        <svg class="chart" id="chart-completed" role="img" tabindex="0" aria-label="Requests completed per second, interactive and batch, over the last 90 seconds"></svg>
+      </figure>
+      <figure>
+        <h2>Rejected by the provider per second</h2>
+        <ul class="legend" id="legend-provider">
+          <li><span class="key interactive"></span>Interactive<strong data-cls="interactive">0.0</strong></li>
+          <li><span class="key batch"></span>Batch<strong data-cls="batch">0.0</strong></li>
+        </ul>
+        <svg class="chart" id="chart-provider" role="img" tabindex="0" aria-label="Requests the provider rejected per second, interactive and batch, over the last 90 seconds"></svg>
+      </figure>
+      <figure>
+        <h2>Rejected by Tyr per second</h2>
+        <ul class="legend" id="legend-tyr">
+          <li><span class="key interactive"></span>Interactive<strong data-cls="interactive">0.0</strong></li>
+          <li><span class="key batch"></span>Batch<strong data-cls="batch">0.0</strong></li>
+        </ul>
+        <svg class="chart" id="chart-tyr" role="img" tabindex="0" aria-label="Requests Tyr rejected per second, interactive and batch, over the last 90 seconds"></svg>
+      </figure>
+    </section>
+
+    <details class="table-view" id="table-view">
+      <summary>Show the last 90 seconds as a table</summary>
+      <div class="table-scroll">
+        <table class="seconds">
+          <thead>
+            <tr>
+              <th scope="col">Seconds ago</th>
+              <th scope="col" class="left">Sent</th>
+              <th scope="col">Interactive<br>sent</th>
+              <th scope="col">Interactive<br>completed</th>
+              <th scope="col">Batch<br>completed</th>
+              <th scope="col">Provider rejected<br>interactive</th>
+              <th scope="col">Provider rejected<br>batch</th>
+              <th scope="col">Tyr rejected<br>interactive</th>
+              <th scope="col">Tyr rejected<br>batch</th>
+            </tr>
+          </thead>
+          <tbody id="seconds-body"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+
+  <footer class="quiet" id="footnote"></footer>
+</main>
+<div class="tooltip" id="tooltip" hidden></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const WINDOW = 90; // seconds on every chart
+  const RECENT = 10; // seconds behind every figure
+  const CLASSES = ["interactive", "batch"];
+  const NAMES = { interactive: "Interactive", batch: "Batch" };
+  const SVG = "http://www.w3.org/2000/svg";
+  const MARGIN = { left: 42, right: 10, top: 10, bottom: 24 }; // the left one fits "100%"
+  const $ = (id) => document.getElementById(id);
+
+  let meta = null; // sent once per connection: the provider, the workload, the history
+  let rows = []; // finished seconds, oldest first
+  let live = null; // the latest tick
+  let hover = null; // { chart, ago }: the second under the pointer or the keyboard
+  let holdControlsUntil = 0;
+  const notices = { stopped: false, control: null, failure: null };
+
+  const whole = (value) => value.toLocaleString("en-US");
+  const rate = (value) => (value >= 100 ? value.toFixed(0) : value.toFixed(1));
+  const plural = (count, word) => `${whole(count)} ${word}${count === 1 ? "" : "s"}`;
+  const sent = (counts) => counts.completed + counts.provider429 + counts.tyr429 + counts.failed;
+
+  function node(name, attributes = {}, text) {
+    const element = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function html(name, text, className) {
+    const element = document.createElement(name);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  // ------------------------------------------------------------ notices
+
+  function renderNotice() {
+    const text = notices.stopped
+      ? "The demo has stopped, so this page is no longer updating. Run npm run demo again."
+      : (notices.control ?? notices.failure);
+    $("notice").hidden = !text;
+    $("notice").textContent = text ?? "";
+    document.body.classList.toggle("stale", notices.stopped);
+    for (const field of $("controls").elements) field.disabled = notices.stopped;
+  }
+
+  // ------------------------------------------------------------ controls
+
+  const form = $("controls");
+  let pending = null;
+  let posting = false;
+
+  // One request at a time; while it is out, later changes merge and the last wins.
+  async function post(change) {
+    pending = { ...pending, ...change };
+    holdControlsUntil = performance.now() + 800;
+    if (posting) return;
+    posting = true;
+    while (pending) {
+      const body = pending;
+      pending = null;
+      try {
+        await feed.control(body);
+        notices.control = null;
+      } catch (error) {
+        notices.control = `That change was not applied: ${error.message}.`;
+      }
+      renderNotice();
+    }
+    posting = false;
+  }
+
+  form.addEventListener("submit", (event) => event.preventDefault());
+  form.addEventListener("change", (event) => {
+    if (event.target.name === "route") post({ route: event.target.value });
+  });
+  function showDial(cls) {
+    const input = form.elements[cls];
+    $(`${cls}-count`).textContent = input.value;
+    input.style.setProperty("--fill", `${(100 * Number(input.value)) / Number(input.max)}%`);
+  }
+
+  form.addEventListener("input", (event) => {
+    const { name, value } = event.target;
+    if (!CLASSES.includes(name)) return;
+    showDial(name);
+    post({ [name]: Number(value) });
+  });
+
+  // The runner is the source of truth, so a second tab stays in step. A control
+  // the person has just moved is left alone until the runner has caught up.
+  function renderControls() {
+    if (performance.now() < holdControlsUntil) return;
+    form.elements.route.value = live.route;
+    for (const cls of CLASSES) {
+      form.elements[cls].value = live.callers[cls];
+      showDial(cls);
+    }
+  }
+
+  // ------------------------------------------------------------ slots
+
+  // The provider turns each slot over about twice a second, and a slot is free
+  // for a moment between two requests. Drawn tick by tick, that is a strip
+  // that never holds still. So it shows what was typical of the last second:
+  // for each kind of caller, the median of the last nine ticks.
+  const STEADY_TICKS = 9;
+  const HELD_NAMES = { ...NAMES, other: "Other", free: "Free" };
+  const recentHolds = [];
+  let heldShown = "";
+
+  function buildSlots(capacity) {
+    const strip = $("slots");
+    strip.replaceChildren();
+    for (let index = 0; index < capacity; index += 1) {
+      const cell = html("span", undefined, "cell");
+      cell.dataset.kind = "free";
+      strip.append(cell);
+    }
+    recentHolds.length = 0;
+    heldShown = "";
+  }
+
+  // The counts beside the heading, which are also the key to the strip.
+  function showHeld(held) {
+    const key = JSON.stringify(held);
+    if (key === heldShown) return;
+    heldShown = key;
+    const summary = $("slots-summary");
+    if (!held) {
+      summary.textContent = "The provider is not answering.";
+      return;
+    }
+    const kinds = ["interactive", "batch", ...(held.other > 0 ? ["other"] : []), "free"];
+    summary.replaceChildren(
+      ...kinds.map((kind) => {
+        const item = html("span");
+        item.append(html("span", undefined, `swatch ${kind}`), HELD_NAMES[kind], html("b", whole(held[kind])));
+        return item;
+      }),
+    );
+    $("slots").setAttribute(
+      "aria-label",
+      `The provider's slots over the last second: ${held.interactive} held by interactive callers, ${held.batch} by batch callers` +
+        (held.other > 0 ? `, ${held.other} by other callers` : "") +
+        `, ${held.free} free.`,
+    );
+  }
+
+  function renderSlots() {
+    if (!live.slots) {
+      recentHolds.length = 0;
+      showHeld(null);
+      return;
+    }
+    const now = { interactive: 0, batch: 0, other: 0 };
+    for (const slot of live.slots) {
+      if (slot) now[CLASSES.includes(slot.caller) ? slot.caller : "other"] += 1;
+    }
+    recentHolds.push(now);
+    if (recentHolds.length > STEADY_TICKS) recentHolds.shift();
+    // Each kind held at least its median in more than half of the ticks, so
+    // some tick held both medians at once and the two cannot add up to more
+    // than the provider has. The limits below cover a third kind of caller.
+    const typical = (kind) =>
+      recentHolds.map((tick) => tick[kind]).sort((a, b) => a - b)[(recentHolds.length - 1) >> 1];
+    const cells = $("slots").children;
+    const capacity = cells.length;
+    const interactive = Math.min(typical("interactive"), capacity);
+    const batch = Math.min(typical("batch"), capacity - interactive);
+    const other = Math.min(typical("other"), capacity - interactive - batch);
+    for (let index = 0; index < capacity; index += 1) {
+      const kind =
+        index < interactive
+          ? "interactive"
+          : index >= capacity - batch
+            ? "batch"
+            : index >= capacity - batch - other
+              ? "other"
+              : "free";
+      if (cells[index].dataset.kind !== kind) cells[index].dataset.kind = kind;
+    }
+    showHeld({ interactive, batch, other, free: capacity - interactive - batch - other });
+  }
+
+  let classesShown = "";
+  function renderClasses() {
+    const shown = JSON.stringify([live.route, live.callers, live.tyr]);
+    if (shown === classesShown) return;
+    classesShown = shown;
+    const classes = live.tyr?.classes ?? {};
+    const body = $("classes-body");
+    body.replaceChildren();
+    for (const [name, cls] of Object.entries(classes)) {
+      const row = html("tr");
+      const head = html("th");
+      head.scope = "row";
+      if (CLASSES.includes(name)) head.append(html("span", undefined, `swatch ${name}`));
+      head.append(NAMES[name] ?? name);
+      row.append(head, html("td", whole(cls.inFlight)), html("td", whole(cls.kept)), html("td", whole(cls.ceiling)));
+      body.append(row);
+    }
+
+    const through = live.route === "tyr";
+    $("classes-note").textContent = !live.tyr
+      ? "Tyr is not answering."
+      : through
+        ? ""
+        : "The callers are going around Tyr, so it has nothing in flight.";
+    const kept = classes.interactive?.kept;
+    const ceiling = classes.batch?.ceiling;
+    let caption = "Every caller sends straight to the provider. It takes whichever request arrives while a slot is free and answers 429 to the rest. It cannot tell an interactive caller from a batch one.";
+    if (through) {
+      caption = "Every caller sends to Tyr, which decides before the provider sees the request.";
+      if (kept !== undefined && ceiling !== undefined) {
+        caption += ` It keeps ${plural(kept, "slot")} for interactive callers and never lets batch callers hold more than ${whole(ceiling)}, so the provider is not asked for more than it can serve.`;
+        // More interactive callers than the floor covers: say why some are refused.
+        if (live.callers.interactive > kept && live.callers.batch > 0) {
+          caption += ` There are ${whole(live.callers.interactive)} interactive callers for those ${plural(kept, "slot")}. Past them, an interactive request competes with batch for the slots nobody is promised, and Tyr refuses it when none is free.`;
+        }
+      }
+    }
+    $("route-caption").textContent = caption;
+  }
+
+  // ------------------------------------------------------------ figures
+
+  function recent() {
+    const slice = rows.slice(-RECENT);
+    const sums = { seconds: slice.length };
+    for (const cls of CLASSES) {
+      sums[cls] = { completed: 0, provider429: 0, tyr429: 0, failed: 0, latenciesMs: [] };
+      for (const row of slice) {
+        for (const key of ["completed", "provider429", "tyr429", "failed"]) sums[cls][key] += row[cls][key];
+        sums[cls].latenciesMs.push(...row[cls].latenciesMs);
+      }
+    }
+    return sums;
+  }
+
+  function renderFigures() {
+    const sums = recent();
+    if (sums.seconds === 0) return;
+    const counts = sums.interactive;
+    const total = sent(counts);
+    const span = `the last ${plural(sums.seconds, "second")}`;
+    if (total === 0) {
+      $("hero").textContent = "—";
+      $("hero-count").textContent = `No interactive request was sent in ${span}.`;
+      $("hero-latency").textContent = "";
+    } else {
+      // Never round a miss up to 100% or a single success down to 0%.
+      const share = (100 * counts.completed) / total;
+      const shown = counts.completed === total ? 100 : counts.completed === 0 ? 0 : Math.min(99, Math.max(1, Math.round(share)));
+      $("hero").textContent = `${shown}%`;
+      $("hero-count").textContent = `${whole(counts.completed)} of ${whole(total)} in ${span}`;
+      const latencies = counts.latenciesMs.sort((a, b) => a - b);
+      $("hero-latency").textContent =
+        latencies.length === 0
+          ? ""
+          : `p95 latency ${(latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))] / 1000).toFixed(2)} s`;
+    }
+    for (const [legend, key] of [["legend-completed", "completed"], ["legend-provider", "provider429"], ["legend-tyr", "tyr429"]]) {
+      for (const value of $(legend).querySelectorAll("strong")) {
+        value.textContent = rate(sums[value.dataset.cls][key] / sums.seconds);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ charts
+
+  const share = (row, cls) => (sent(row[cls]) === 0 ? null : (100 * row[cls].completed) / sent(row[cls]));
+  const charts = {
+    share: {
+      svg: $("chart-share"),
+      height: 190,
+      series: ["interactive"],
+      value: share,
+      top: 100,
+      step: 50,
+      tick: (value) => `${value}%`,
+      area: true,
+      readout: (row, cls) => [`${Math.round(share(row, cls))}%`, `of ${plural(sent(row[cls]), "interactive request")}`],
+    },
+    completed: { svg: $("chart-completed"), height: 160, series: CLASSES, value: (row, cls) => row[cls].completed },
+    // The two rejection charts share one scale, so they can be compared by eye.
+    provider: { svg: $("chart-provider"), height: 160, series: CLASSES, value: (row, cls) => row[cls].provider429, scaleWith: "tyr" },
+    tyr: { svg: $("chart-tyr"), height: 160, series: CLASSES, value: (row, cls) => row[cls].tyr429, scaleWith: "provider" },
+  };
+
+  const largest = (chart) =>
+    Math.max(0, ...rows.flatMap((row) => chart.series.map((cls) => chart.value(row, cls) ?? 0)));
+
+  // At most four round steps that reach the largest value.
+  function scale(max) {
+    const target = Math.max(max, 4);
+    const magnitude = 10 ** Math.floor(Math.log10(target / 4));
+    for (const multiple of [1, 2, 5, 10]) {
+      const step = multiple * magnitude;
+      if (target / step <= 4) return { step, top: Math.ceil(target / step) * step };
+    }
+    return { step: target, top: target };
+  }
+
+  function draw(name) {
+    const chart = charts[name];
+    const { svg, height } = chart;
+    const width = svg.clientWidth || 600;
+    const { step, top } =
+      chart.top !== undefined
+        ? chart
+        : scale(Math.max(largest(chart), chart.scaleWith ? largest(charts[chart.scaleWith]) : 0));
+    const plotWidth = width - MARGIN.left - MARGIN.right;
+    const plotHeight = height - MARGIN.top - MARGIN.bottom;
+    const first = WINDOW - rows.length; // the newest second sits at the right edge
+    const x = (position) => MARGIN.left + (plotWidth * position) / (WINDOW - 1);
+    const y = (value) => MARGIN.top + plotHeight * (1 - value / top);
+    const edge = (position) => Math.min(width - MARGIN.right, Math.max(MARGIN.left, x(position)));
+    chart.geometry = { x, y, first, plotWidth, plotHeight };
+
+    svg.setAttribute("height", height);
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.replaceChildren();
+
+    // Spans sent through Tyr.
+    for (let index = 0; index < rows.length; index += 1) {
+      if (rows[index].route !== "tyr") continue;
+      let last = index;
+      while (last + 1 < rows.length && rows[last + 1].route === "tyr") last += 1;
+      const left = edge(first + index - 0.5);
+      svg.append(node("rect", { class: "shade", x: left, y: MARGIN.top, width: edge(first + last + 0.5) - left, height: plotHeight }));
+      index = last;
+    }
+
+    const format = chart.tick ?? whole;
+    for (let value = 0; value <= top; value += step) {
+      svg.append(
+        node("line", { class: value === 0 ? "base" : "grid", x1: MARGIN.left, x2: width - MARGIN.right, y1: y(value), y2: y(value) }),
+        node("text", { x: MARGIN.left - 8, y: y(value) + 4, "text-anchor": "end" }, format(value)),
+      );
+    }
+    for (const [ago, label, anchor] of [[WINDOW, `${WINDOW} s ago`, "start"], [60, "60 s", "middle"], [30, "30 s", "middle"], [0, "now", "end"]]) {
+      svg.append(node("text", { x: x(Math.max(0, WINDOW - 1 - ago)), y: height - 6, "text-anchor": anchor }, label));
+    }
+
+    for (const cls of chart.series) {
+      // A second with nothing to plot breaks the line.
+      const runs = [];
+      let run = null;
+      rows.forEach((row, index) => {
+        const value = chart.value(row, cls);
+        if (value === null) {
+          run = null;
+          return;
+        }
+        if (!run) runs.push((run = []));
+        run.push([x(first + index), y(value)]);
+      });
+      for (const points of runs) {
+        const path = points.map(([px, py], index) => `${index === 0 ? "M" : "L"}${px.toFixed(1)} ${py.toFixed(1)}`).join("");
+        if (chart.area && points.length > 1) {
+          const base = y(0).toFixed(1);
+          svg.append(node("path", { class: `area f-${cls}`, d: `${path}L${points.at(-1)[0].toFixed(1)} ${base}L${points[0][0].toFixed(1)} ${base}Z` }));
+        }
+        svg.append(node("path", { class: `line s-${cls}`, d: path }));
+      }
+      const latest = rows.length > 0 ? chart.value(rows.at(-1), cls) : null;
+      if (latest !== null) {
+        svg.append(node("circle", { class: `dot f-${cls}`, cx: x(WINDOW - 1), cy: y(latest), r: 4 }));
+      }
+    }
+    drawHover(name);
+  }
+
+  // The crosshair marks the same second on every chart. The readout belongs to
+  // the chart the pointer or the keyboard is on.
+  function drawHover(name) {
+    const chart = charts[name];
+    chart.svg.querySelector(".hover")?.remove();
+    if (!hover || !chart.geometry) return;
+    const index = rows.length - 1 - hover.ago;
+    if (index < 0) {
+      if (hover.chart === name) $("tooltip").hidden = true;
+      return;
+    }
+    const { x, y, first, plotHeight } = chart.geometry;
+    const row = rows[index];
+    const at = x(first + index);
+    const group = node("g", { class: "hover" });
+    group.append(node("line", { class: "cross", x1: at, x2: at, y1: MARGIN.top, y2: MARGIN.top + plotHeight }));
+    for (const cls of chart.series) {
+      const value = chart.value(row, cls);
+      if (value !== null) group.append(node("circle", { class: `dot f-${cls}`, cx: at, cy: y(value), r: 4 }));
+    }
+    chart.svg.append(group);
+    if (hover.chart !== name) return;
+
+    const tooltip = $("tooltip");
+    const when = hover.ago === 0 ? "The last second" : `${plural(hover.ago, "second")} ago`;
+    const list = html("ul");
+    for (const cls of chart.series) {
+      const value = chart.value(row, cls);
+      const [figure, label] =
+        value === null ? ["—", `no ${cls} request sent`] : chart.readout ? chart.readout(row, cls) : [whole(value), NAMES[cls]];
+      const item = html("li");
+      item.append(html("span", undefined, `key ${cls}`), html("strong", figure), label);
+      list.append(item);
+    }
+    tooltip.replaceChildren(html("p", `${when}, ${row.route === "tyr" ? "through Tyr" : "straight to the provider"}`), list);
+    tooltip.hidden = false;
+    const box = chart.svg.getBoundingClientRect();
+    const left = box.left + at + 12;
+    tooltip.style.top = `${Math.max(8, box.top + MARGIN.top)}px`;
+    tooltip.style.left = `${left + tooltip.offsetWidth > window.innerWidth - 8 ? box.left + at - 12 - tooltip.offsetWidth : left}px`;
+  }
+
+  function setHover(next) {
+    hover = next;
+    if (!hover) $("tooltip").hidden = true;
+    for (const name of Object.keys(charts)) drawHover(name);
+  }
+
+  for (const [name, chart] of Object.entries(charts)) {
+    chart.svg.addEventListener("pointermove", (event) => {
+      if (!chart.geometry) return;
+      const inside = event.clientX - chart.svg.getBoundingClientRect().left - MARGIN.left;
+      const position = Math.round((inside / chart.geometry.plotWidth) * (WINDOW - 1));
+      setHover({ chart: name, ago: WINDOW - 1 - Math.min(WINDOW - 1, Math.max(0, position)) });
+    });
+    chart.svg.addEventListener("pointerleave", () => setHover(null));
+    chart.svg.addEventListener("focus", () => {
+      if (!hover) setHover({ chart: name, ago: 0 });
+    });
+    chart.svg.addEventListener("blur", () => setHover(null));
+    chart.svg.addEventListener("keydown", (event) => {
+      const move = { ArrowLeft: 1, ArrowRight: -1 }[event.key];
+      if (event.key === "Escape") setHover(null);
+      if (move === undefined) return;
+      event.preventDefault();
+      const ago = hover?.chart === name ? hover.ago + move : 0;
+      setHover({ chart: name, ago: Math.min(Math.max(rows.length - 1, 0), Math.max(0, ago)) });
+    });
+  }
+
+  // ------------------------------------------------------------ table
+
+  function renderTable() {
+    if (!$("table-view").open) return;
+    const body = $("seconds-body");
+    body.replaceChildren();
+    for (let index = rows.length - 1; index >= 0; index -= 1) {
+      const row = rows[index];
+      const line = html("tr");
+      line.append(
+        html("td", whole(rows.length - 1 - index)),
+        html("td", row.route === "tyr" ? "Through Tyr" : "Straight to the provider", "left"),
+        html("td", whole(sent(row.interactive))),
+        html("td", whole(row.interactive.completed)),
+        html("td", whole(row.batch.completed)),
+        html("td", whole(row.interactive.provider429)),
+        html("td", whole(row.batch.provider429)),
+        html("td", whole(row.interactive.tyr429)),
+        html("td", whole(row.batch.tyr429)),
+      );
+      body.append(line);
+    }
+  }
+  $("table-view").addEventListener("toggle", renderTable);
+
+  // ------------------------------------------------------------ events
+
+  function renderSeconds() {
+    renderFigures();
+    for (const name of Object.keys(charts)) draw(name);
+    renderTable();
+  }
+
+  let resizing = 0;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(resizing);
+    resizing = requestAnimationFrame(() => {
+      for (const name of Object.keys(charts)) draw(name);
+    });
+  }).observe($("chart-share"));
+
+  function showFootnote() {
+    const workload =
+      `Interactive callers pause about ${meta.workload.thinkMs} ms between requests. Batch callers do not pause. ` +
+      `Every caller waits ${meta.workload.backoffMs} ms after a 429.`;
+    if (!meta.recorded) {
+      $("footnote").textContent = `${workload} To stop the demo, press Ctrl-C in the terminal that started it.`;
+      return;
+    }
+    const { tyrVersion, seconds, links } = meta.recorded;
+    const link = (text, address) => {
+      const anchor = html("a", text);
+      anchor.href = address;
+      return anchor;
+    };
+    const about = html("p");
+    about.append(
+      `Recorded with Tyr ${tyrVersion}: ${seconds} seconds on each route, which repeat for as long as you stay on one. ` +
+        "To run the demo live and set the number of callers yourself, clone ",
+      link("the repository", links.repository),
+      " and run ",
+      html("strong", "npm run demo"),
+      ". ",
+      link("The documentation", links.documentation),
+      " covers what Tyr does and how to run it.",
+    );
+    $("footnote").replaceChildren(html("p", workload), about);
+  }
+
+  // The three things the page is told, by the runner or by a recording.
+  function onHello(data) {
+    meta = data;
+    rows = meta.history.slice(-WINDOW);
+    notices.stopped = false;
+    for (const figure of document.querySelectorAll(".capacity")) figure.textContent = meta.provider.capacity;
+    showFootnote();
+    for (const cls of CLASSES) {
+      form.elements[cls].max = meta.workload.maxCallers[cls];
+      showDial(cls);
+    }
+    buildSlots(meta.provider.capacity);
+    renderNotice();
+    renderSeconds();
+  }
+
+  function onSecond(row) {
+    rows.push(row);
+    if (rows.length > WINDOW) rows.shift();
+    renderSeconds();
+  }
+
+  function onTick(tick) {
+    if (!meta) return;
+    live = tick;
+    renderControls();
+    renderSlots();
+    renderClasses();
+    const failure = live.failure
+      ? `Some requests are failing for a reason other than a 429: ${live.failure}. The logs are in ${meta.logDir}.`
+      : null;
+    if (failure !== notices.failure) {
+      notices.failure = failure;
+      renderNotice();
+    }
+  }
+
+  // ------------------------------------------------------------ runner
+
+  // The runner serves this page and stays behind it: it sends the events and
+  // takes what the controls change.
+  function connect() {
+    const events = new EventSource("events");
+    events.addEventListener("hello", (event) => onHello(JSON.parse(event.data)));
+    events.addEventListener("second", (event) => onSecond(JSON.parse(event.data)));
+    events.addEventListener("tick", (event) => onTick(JSON.parse(event.data)));
+    events.addEventListener("error", () => {
+      notices.stopped = true;
+      renderNotice();
+    });
+    return {
+      async control(change) {
+        const response = await fetch("control", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(change),
+        });
+        if (!response.ok) throw new Error((await response.json()).error);
+      },
+    };
+  }
+
+  // ------------------------------------------------------------ recording
+
+  // The page demo/export.mjs writes has no runner behind it. It carries one
+  // recorded run, a stretch on each route, and plays it back through the same
+  // three handlers, a tick at a time. The switch chooses which stretch plays.
+  // demo/live.mjs describes a recording's layout where it writes one. rowOf
+  // and tickOf below rebuild what the runner sends as `second` and `tick`, so
+  // a field added to either event has to be added here and to the recording.
+  function replay({ recording, links }) {
+    const { provider, workload, callers, tyr } = recording;
+    const stretches = Object.fromEntries(recording.segments.map((segment) => [segment.route, segment.seconds]));
+    const counts = ([completed, provider429, tyr429, failed, latenciesMs]) => ({ completed, provider429, tyr429, failed, latenciesMs });
+    const rowOf = (route, [interactive, batch]) => ({ route, callers, interactive: counts(interactive), batch: counts(batch) });
+    const tickOf = (route, [interactive, batch, ...inFlight]) => ({
+      route,
+      callers,
+      slots: Array.from({ length: provider.capacity }, (_, index) =>
+        index < interactive ? { caller: "interactive" } : index < interactive + batch ? { caller: "batch" } : null,
+      ),
+      tyr: {
+        pool: tyr.pool,
+        maxConcurrent: tyr.maxConcurrent,
+        classes: Object.fromEntries(
+          tyr.classes.map(({ name, kept, ceiling }, index) => [name, { inFlight: inFlight[index], kept, ceiling }]),
+        ),
+      },
+      failure: null,
+    });
+
+    // Opens half a chart into the later stretch, so the charts start full:
+    // the end of the earlier route, the switch, and what followed it.
+    const [earlier, later] = recording.segments;
+    let route = later.route;
+    let second = Math.min(WINDOW / 2, later.seconds.length - 1);
+    let tick = 0;
+    onHello({
+      provider,
+      workload,
+      recorded: { tyrVersion: recording.tyrVersion, seconds: later.seconds.length, links },
+      history: [
+        ...earlier.seconds.slice(-(WINDOW - second)).map((past) => rowOf(earlier.route, past)),
+        ...later.seconds.slice(0, second).map((past) => rowOf(later.route, past)),
+      ],
+    });
+    // The second before the opening, all at once, so the strip opens settled.
+    for (const past of later.seconds[second - 1]?.[2] ?? []) onTick(tickOf(route, past));
+
+    function step() {
+      const playing = stretches[route];
+      onTick(tickOf(route, playing[second][2][tick]));
+      tick += 1;
+      if (tick < playing[second][2].length) return;
+      onSecond(rowOf(route, playing[second]));
+      tick = 0;
+      second += 1;
+      // A stretch repeats from where its switch has settled.
+      if (second === playing.length) second = Math.min(recording.settleSeconds, playing.length - 1);
+    }
+
+    // Stands still while the tab is hidden, and goes on from the same tick.
+    let timer = 0;
+    const run = () => {
+      clearInterval(timer);
+      timer = document.hidden ? 0 : setInterval(step, recording.tickMs);
+    };
+    document.addEventListener("visibilitychange", run);
+    run();
+
+    return {
+      // A switch drops the second that was playing and starts the other
+      // stretch from its own switch. The caller counts are the recording's.
+      control(change) {
+        if (!stretches[change.route] || change.route === route) return;
+        route = change.route;
+        second = 0;
+        tick = 0;
+      },
+    };
+  }
+
+  const embedded = $("recording");
+  const feed = embedded ? replay(JSON.parse(embedded.textContent)) : connect();
+})();
+</script>
+</body>
+</html>

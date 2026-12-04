@@ -10,7 +10,7 @@ Since 0.36.0, each release is published to the GitHub Container Registry for
 `linux/amd64` and `linux/arm64`:
 
 ```bash
-docker pull ghcr.io/janbalangue/tyr-admission-controller:0.36.1
+docker pull ghcr.io/janbalangue/tyr-admission-controller:0.37.0
 ```
 
 Each image is tagged with its exact version only; there is no `latest` tag.
@@ -23,7 +23,7 @@ mutable `latest` tag.
 ## Build the image yourself
 
 ```bash
-docker build -t tyr-admission-controller:0.36.1 .
+docker build -t tyr-admission-controller:0.37.0 .
 ```
 
 The source tree must include the committed `vendor/` directory. Run `npm run verify:vendor` before building or publishing a source archive.
@@ -40,7 +40,7 @@ docker run --rm \
   -p 127.0.0.1:8787:8787 \
   -e TYR_CONFIG_FILE=/etc/tyr/config.yaml \
   -v "$PWD/tyr.yaml:/etc/tyr/config.yaml:ro" \
-  tyr-admission-controller:0.36.1
+  tyr-admission-controller:0.37.0
 ```
 
 A configuration that uses `responsesState` also needs a writable mount for the
@@ -53,6 +53,18 @@ The repository includes a Compose example:
 ```bash
 docker compose -f compose.example.yaml up --build
 ```
+
+## Hosts that assign the port
+
+Cloud Run, Knative, and Heroku set a `PORT` variable for the container that
+serves requests, and send them to that port. Leave `server.port` out of the
+configuration file, as [`config/tyr.example.yaml`](../config/tyr.example.yaml)
+does, and Tyr listens there. Where nothing sets `PORT`, as under Docker or
+Compose, the same file listens on `8787`.
+
+A file that sets `server.port` also works, as long as the host is told to use
+the same port. When the two differ, Tyr exits at startup and names both
+values, instead of listening on a port the host sends nothing to.
 
 ## Point a client at the container
 

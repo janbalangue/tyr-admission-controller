@@ -2,7 +2,7 @@
 
 Tyr is an LLM admission controller. Its purpose is to prevent concurrent AI workloads from overcommitting finite provider or inference capacity by reserving token capacity before upstream execution begins.
 
-This roadmap prioritizes the shortest path from the current `v0.36.1`
+This roadmap prioritizes the shortest path from the current `v0.37.0`
 release to a commercially credible product. It
 assumes one experienced TypeScript/backend engineer, automated tests and
 documentation for every milestone, and no custom management UI before
@@ -25,10 +25,17 @@ The initial commercial promise is:
 5. **Control cardinality.** Tenant, application, model, and request identifiers must not create unbounded metric labels or bulkhead instances.
 6. **Preserve a small data plane.** Authentication, admission, forwarding, and telemetry belong in the gateway; historical analytics and fleet coordination may live outside it.
 
-## Current baseline: v0.36.1
+## Current baseline: v0.37.0
 
 The current release provides:
 
+- A listen port that follows the host: a file-configured Tyr listens on
+  `server.port` when the file sets it, otherwise on the `PORT` that hosts such
+  as Cloud Run, Knative, and Heroku set, otherwise on 8787.
+- A live demo: `npm run demo` starts the evaluation stack and a local page
+  that shows how many of the provider's slots each kind of caller holds, and
+  what happens to interactive and batch requests sent straight to the provider
+  or through Tyr. The documentation site replays a recorded run of that page.
 - A container image published to the GitHub Container Registry for
   `linux/amd64` and `linux/arm64`, tagged with its exact version and carrying
   an SBOM and build provenance.
@@ -525,6 +532,22 @@ Outcome:
 - Tyr keeps its pre-upstream token-reservation guarantee explicit rather than
   pretending unseen provider-managed state can be estimated safely.
 
+### v0.37.0 — Host-assigned listen port and live demo — shipped 2026-12-03
+
+- A file-configured Tyr no longer refuses to start because `PORT` is set, which Cloud Run, Knative and Heroku do for the container that serves requests. It listens on `server.port` when the file sets it, otherwise on `PORT`, otherwise on 8787.
+- When the file and `PORT` name different ports, Tyr exits at startup and names both, instead of listening on a port the host sends nothing to.
+- `config/tyr.example.yaml` and the configuration guide's complete example no longer set `server.port`.
+- `npm run demo` starts the evaluation stack and a local page that shows it live: how many of the provider's slots each kind of caller holds, and what happens to interactive and batch requests second by second, with a switch between the provider and Tyr.
+- The documentation site carries that page with a recorded run inside it, at `/demo/`. `npm run demo:record` makes the recording and `npm run docs` exports the page.
+- `npm run eval` starts when the shell sets `PORT` or another of Tyr's variables.
+
+Outcome:
+
+- One configuration file runs on a host that assigns the port and under Docker or Compose.
+- The effect of admission can be watched with one command, without Docker or an API key, or in a browser with no setup, as a recording.
+
+Not in this release: a hosted demo that runs live, a deployment guide for any one host, or any new route, metric or configuration field.
+
 ### v0.36.1 — async-bulkhead-llm 3.19.1 — shipped 2026-11-29
 
 - Updated the vendored `async-bulkhead-llm` from 3.18.0 to 3.19.1, which also brings in the documentation release 3.18.1, the admission-class fix of 3.18.2 and the fixes of 3.19.0. 3.19.1 itself only removes stray files from the published tarball.
@@ -645,7 +668,7 @@ Outcome:
 
 ### v1.0.0 — Supported production release
 
-**Timing:** After v0.36.1 and sufficient design-partner validation.
+**Timing:** After v0.37.0 and sufficient design-partner validation.
 **Goal:** Provide a stable, documented, supportable product for production design partners.
 
 Planned work:

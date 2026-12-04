@@ -4,7 +4,9 @@
 version: 1
 
 server:
-  port: 8787
+  # No port is set, so Tyr listens on PORT where the host sets it, as Cloud
+  # Run does, and on 8787 everywhere else. Set `port` to pin it; a PORT that
+  # differs then stops startup.
   maxRequestBodyBytes: 1048576
   maxOutputTokens: 200000
 

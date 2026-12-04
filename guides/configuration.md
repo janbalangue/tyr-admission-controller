@@ -17,9 +17,16 @@ Values are literal. Tyr does not expand `${ENV_VAR}` placeholders inside YAML.
 Keep provider credentials in the calling application or its secret manager.
 
 File mode does not merge with legacy Tyr environment variables. When
-`TYR_CONFIG_FILE` is set, variables such as `PORT`, `UPSTREAM_URL`,
-`TOKEN_BUDGET`, and `MAX_CONCURRENT` cause startup to fail. This keeps the
-effective policy deterministic and reviewable.
+`TYR_CONFIG_FILE` is set, variables such as `UPSTREAM_URL`, `TOKEN_BUDGET`,
+and `MAX_CONCURRENT` cause startup to fail. This keeps the effective policy
+deterministic and reviewable.
+
+`PORT` is the exception, because hosts such as Cloud Run, Knative, and Heroku
+set it for the container that serves requests. When the file leaves
+`server.port` out, Tyr listens on `PORT` if it is set, and on `8787`
+otherwise. When the file sets `server.port`, a `PORT` that names a different
+port stops startup, so neither value is silently ignored. See
+[Hosts that assign the port](deployment.md#hosts-that-assign-the-port).
 
 When `TYR_CONFIG_FILE` is absent, Tyr uses the legacy single-pool environment
 configuration documented in [`.env.example`](../.env.example).
@@ -39,7 +46,9 @@ npm run validate:config -- --config ./tyr.yaml
 ```
 
 Successful validation prints the resolved file path, schema version, SHA-256
-configuration fingerprint, port, pool names, and enabled routes.
+configuration fingerprint, port, pool names, and enabled routes. Validation
+reads the file alone: the port it prints is `server.port`, or `8787` when the
+file leaves it out, whatever `PORT` is set to.
 
 Start Tyr:
 
@@ -79,7 +88,6 @@ remains the source of truth for cross-field rules.
 version: 1
 
 server:
-  port: 8787
   maxRequestBodyBytes: 1048576
   maxOutputTokens: 200000
 
@@ -160,7 +168,7 @@ pools:
 | Field | Required | Meaning |
 |---|---:|---|
 | `version` | Yes | Configuration schema version; currently `1` |
-| `server.port` | No | Listen port; default `8787` |
+| `server.port` | No | Listen port. When left out, Tyr listens on `PORT` if the host sets it, and on `8787` otherwise. A `PORT` that differs from a port set here stops startup |
 | `server.maxRequestBodyBytes` | No | Maximum buffered request body; default 1 MiB |
 | `server.maxOutputTokens` | No | Validation ceiling for request output-limit fields; default `200000` |
 | `upstreams.anthropic.baseUrl` | One upstream required | Enables `POST /v1/messages` |

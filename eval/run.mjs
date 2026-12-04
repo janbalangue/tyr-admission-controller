@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { tyrEnvironment } from "./environment.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Map(
@@ -90,11 +91,11 @@ if (!existsSync(path.join(ROOT, "dist", "index.js"))) fail("dist/ is missing; ru
 
 const logDir = mkdtempSync(path.join(tmpdir(), "tyr-eval-"));
 
-function start(name, command, env = {}) {
+function start(name, command, env = process.env) {
   const log = openSync(path.join(logDir, `${name}.log`), "a");
   const child = spawn(process.execPath, command, {
     cwd: ROOT,
-    env: { ...process.env, ...env },
+    env,
     stdio: ["ignore", log, log],
   });
   closeSync(log);
@@ -173,7 +174,9 @@ async function startStack() {
   }
   start("identity", ["eval/identity.mjs", `--port=${PORTS.identity}`]);
   await waitFor(`${IDENTITY}/healthz`, "identity");
-  start("tyr", ["dist/index.js"], { TYR_CONFIG_FILE: config });
+  // Without the caller's own Tyr settings. A PORT left in the shell, for one,
+  // would stop Tyr, because the config file names a different port.
+  start("tyr", ["dist/index.js"], tyrEnvironment(config));
   await waitFor(`${TYR}/healthz`, "tyr");
 }
 

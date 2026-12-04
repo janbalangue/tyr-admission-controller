@@ -157,8 +157,8 @@ async function waitForHealth(url, child) {
 
 function startProcess(configPath) {
   const child = spawn(process.execPath, [join(repoRoot, "dist", "index.js")], {
-    // A minimal environment: file mode refuses to start next to legacy
-    // variables such as PORT.
+    // A minimal environment: next to a config file Tyr refuses its legacy
+    // variables, and a PORT that differs from the file's.
     env: { PATH: process.env.PATH ?? "", TYR_CONFIG_FILE: configPath },
     stdio: ["ignore", "ignore", "inherit"],
   });

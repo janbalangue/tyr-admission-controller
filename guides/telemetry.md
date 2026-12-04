@@ -78,7 +78,7 @@ pool name, configured admission-class ID, provider shape, priority, status
 class, outcome, and enumerated reason. Model strings, request IDs, admission
 IDs, grant IDs, and tenant-supplied identity values never become metric labels.
 
-Tyr 0.36.1 carries forward two admission-path histograms.
+Tyr 0.37.0 carries forward two admission-path histograms.
 `tyr_admission_decision_seconds` measures local decision work and
 **excludes** the wait for a local concurrency slot.
 `tyr_admission_queue_wait_seconds` measures that wait separately. Since
@@ -140,6 +140,10 @@ paid model provider:
 ```bash
 npm run demo:up
 ```
+
+This is a different demonstration from `npm run demo`, the live page for the
+evaluation stack that the README describes. That one needs no Docker and shows
+admission classes; this one shows Tyr's metrics in Grafana.
 
 Open Grafana at `http://localhost:3000`. The **Moflux / Tyr Overload
 Protection** dashboard and Prometheus datasource are provisioned automatically.

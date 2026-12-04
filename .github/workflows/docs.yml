@@ -1,12 +1,15 @@
 name: Docs
 
-# Builds the TypeDoc site and publishes it to GitHub Pages.
+# Builds the TypeDoc site and the recorded demo, and publishes both to GitHub
+# Pages. `npm run docs` writes the demo page into docs/demo from the recording
+# in the repository (demo/recording.json); nothing is recorded here.
 #
 # One-time setup required in the repository:
 #   Settings -> Pages -> Build and deployment -> Source: "GitHub Actions"
 # Without that, the deploy job fails with a Pages-not-enabled error.
 #
 # Published at: https://janbalangue.github.io/tyr-admission-controller/
+# and the demo at: https://janbalangue.github.io/tyr-admission-controller/demo/
 
 on:
   push:
@@ -45,6 +48,8 @@ jobs:
           test -f docs/index.html || { echo "docs/index.html missing"; exit 1; }
           test -f docs/.nojekyll || { echo "docs/.nojekyll missing"; exit 1; }
           test -d docs/documents || { echo "docs/documents missing — guides did not render"; exit 1; }
+          test -f docs/demo/index.html || { echo "docs/demo/index.html missing — the recorded demo was not exported"; exit 1; }
+          test -f docs/demo/fonts/ibm-plex-sans.woff2 || { echo "docs/demo/fonts/ibm-plex-sans.woff2 missing"; exit 1; }
           echo "Generated $(find docs -type f | wc -l) files"
 
       # Only package the artifact for real deploys; PRs just prove the build works.

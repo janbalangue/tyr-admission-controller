@@ -60,6 +60,11 @@ export const CONFIGURATION_ROOT_KEYS = [
   "controlPlane",
 ] as const;
 
+/**
+ * Legacy variables that stop startup when they are set next to a
+ * configuration file. `PORT` is a legacy variable too, but it is not listed:
+ * hosts set it themselves, so file mode reads it. See `fileModePort`.
+ */
 const LEGACY_CONFIG_ENV_NAMES = [
   "UPSTREAM_URL",
   "OPENAI_UPSTREAM_URL",
@@ -68,7 +73,6 @@ const LEGACY_CONFIG_ENV_NAMES = [
   "CLIENT_STALL_TIMEOUT_MS",
   "MAX_REQUEST_BODY_BYTES",
   "MAX_OUTPUT_TOKENS",
-  "PORT",
   "MAX_CONCURRENT",
   "MAX_QUEUE",
   "QUEUE_TIMEOUT_MS",
@@ -1524,10 +1528,31 @@ function normalizePool(value: unknown, index: number): PoolConfig {
   };
 }
 
+/**
+ * The listen port in file mode. Hosts such as Cloud Run, Knative and Heroku
+ * set `PORT` for the container that serves requests and send them to that
+ * port, so a `PORT` in the environment is not refused like the other legacy
+ * variables. It decides the port when the file leaves `server.port` out. When
+ * the file sets one, the two must agree, so that neither is silently ignored.
+ */
+function fileModePort(
+  filePort: number | undefined,
+  hostPort: number | undefined,
+): number {
+  if (hostPort === undefined) return filePort ?? 8787;
+  if (filePort !== undefined && filePort !== hostPort) {
+    throw new Error(
+      `server.port is ${filePort} but the environment sets PORT=${hostPort}; remove server.port to listen on the port the host assigns, or make the two match`,
+    );
+  }
+  return hostPort;
+}
+
 function normalizeFileConfiguration(
   raw: unknown,
   source: { path: string; fingerprint: string },
   env: NodeJS.ProcessEnv,
+  hostPort: number | undefined,
 ): RuntimeConfig {
   const root = objectValue(raw, "configuration");
   assertKnownKeys(root, CONFIGURATION_ROOT_KEYS, "configuration");
@@ -1545,10 +1570,10 @@ function normalizeFileConfiguration(
     ["port", "maxRequestBodyBytes", "maxOutputTokens"],
     "server",
   );
-  const port = optionalInteger(server, "port", "server.port", {
-    min: 1,
-    max: 65_535,
-  }) ?? 8787;
+  const port = fileModePort(
+    optionalInteger(server, "port", "server.port", { min: 1, max: 65_535 }),
+    hostPort,
+  );
   const maxRequestBodyBytes = optionalInteger(
     server,
     "maxRequestBodyBytes",
@@ -1751,9 +1776,10 @@ function normalizeFileConfiguration(
   };
 }
 
-export function loadRuntimeConfigFile(
+function readConfigurationFile(
   filePath: string,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
+  hostPort: number | undefined,
 ): RuntimeConfig {
   const absolutePath = resolve(filePath);
   let text: string;
@@ -1796,7 +1822,20 @@ export function loadRuntimeConfigFile(
       fingerprint,
     },
     env,
+    hostPort,
   );
+}
+
+/**
+ * Loads and validates one configuration file. The port in the result is
+ * `server.port`, or 8787 when the file leaves it out. A `PORT` in the
+ * environment is not consulted here; `loadRuntimeConfig` applies it.
+ */
+export function loadRuntimeConfigFile(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): RuntimeConfig {
+  return readConfigurationFile(filePath, env, undefined);
 }
 
 function assertNoLegacyEnvironmentConfiguration(env: NodeJS.ProcessEnv): void {
@@ -1810,13 +1849,24 @@ function assertNoLegacyEnvironmentConfiguration(env: NodeJS.ProcessEnv): void {
   }
 }
 
+/**
+ * Loads the configuration Tyr starts with: the file named by
+ * `TYR_CONFIG_FILE`, or legacy environment mode when that is unset. Next to a
+ * file, a legacy variable stops startup. `PORT` is the exception: it decides
+ * the listen port when the file leaves `server.port` out, and must match it
+ * when the file sets one.
+ */
 export function loadRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): RuntimeConfig {
   const configFile = envString(env, "TYR_CONFIG_FILE");
   if (configFile !== undefined) {
     assertNoLegacyEnvironmentConfiguration(env);
-    return loadRuntimeConfigFile(configFile, env);
+    return readConfigurationFile(
+      configFile,
+      env,
+      optionalIntegerEnv(env, "PORT", { min: 1, max: 65_535 }),
+    );
   }
   return loadLegacyEnvironmentConfig(env);
 }

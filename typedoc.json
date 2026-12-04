@@ -54,6 +54,7 @@
   "categorizeByGroup": true,
 
   "navigationLinks": {
+    "Demo": "https://janbalangue.github.io/tyr-admission-controller/demo/",
     "GitHub": "https://github.com/janbalangue/tyr-admission-controller"
   },
 

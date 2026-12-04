@@ -1,11 +1,11 @@
-# Tyr 0.36.1 verification
+# Tyr 0.37.0 verification
 
-Date: 2026-11-29
+Date: 2026-12-03
 
 ## Version alignment
 
-- Tyr package version: `0.36.1`
-- Runtime version constant: `0.36.1`
+- Tyr package version: `0.37.0`
+- Runtime version constant: `0.37.0`
 - Runtime dependency: `async-bulkhead-llm@3.19.1`
 - Transitive bulkhead dependency: `async-bulkhead-ts@1.0.1`
 - Vendored runtime artifacts:
@@ -18,16 +18,190 @@ Date: 2026-11-29
 
 ## Required release order
 
-`async-bulkhead-llm@3.19.1` was published to npm on 2026-11-30 (UTC), before
-this release was built. 0.36.1 moves Tyr from 3.18.0 to 3.19.1. Its changes
-to Tyr's own source are the version constant, the way admission provenance
-reads its limits, and one comment, described under Library update below.
+`async-bulkhead-llm@3.19.1` was published to npm on 2026-11-30 (UTC), and Tyr
+has vendored it since 0.36.1. 0.37.0 keeps that tarball. Its changes to Tyr's
+own source are the version constant and the way file mode decides the listen
+port, described under Listen port below.
 Tyr's committed lockfile intentionally resolves the
 exact bundled `vendor/async-bulkhead-llm-3.19.1.tgz`, so the Tyr build is
 reproducible without the registry; the vendor artifact is not a substitute for
 publishing the declared public package version.
 `npm run verify:vendor-provenance` confirms the bundled tarball is
 byte-identical to the published one.
+
+## Listen port (0.37.0)
+
+Through 0.36.1, `PORT` was one of the legacy variables that stop a
+file-configured Tyr at startup. Cloud Run, Knative and Heroku set `PORT` for
+the container that serves requests, so Tyr could not start there with a
+configuration file. 0.37.0 reads `PORT` in file mode: Tyr listens on
+`server.port` when the file sets it, otherwise on `PORT`, otherwise on 8787,
+and exits when the two name different ports. Four checks cover the change:
+
+- **Unit tests.** Five new tests in `test/config.test.ts` cover
+  `loadRuntimeConfig`: a file without `server.port` takes the port from
+  `PORT`, and 8787 when `PORT` is unset or blank; a `PORT` equal to
+  `server.port` is accepted and a different one is refused with both values
+  in the message; a `PORT` that is not a port is refused; another legacy
+  variable is still refused when `PORT` is set too; and
+  `loadRuntimeConfigFile` gives the file's port whatever `PORT` says. One
+  existing test used `PORT` as its example of a refused variable and now uses
+  `MAX_CONCURRENT`. The suite also passes with `PORT=3000` in the shell that
+  runs it.
+- **The built server.** `dist/index.js` was started nine times, with
+  `config/tyr.example.yaml`, which leaves `server.port` out, or a copy of it
+  that sets `server.port: 18787`. Where it listened, `GET /healthz` answered
+  `200` and it exited with code 0 on `SIGTERM`. Where it refused, it exited
+  with code 1.
+
+  | Configuration file | Environment | Result |
+  |---|---|---|
+  | leaves `server.port` out | no `PORT` | listened on 8787 |
+  | leaves `server.port` out | `PORT` set to a blank | listened on 8787 |
+  | leaves `server.port` out | `PORT=18080` | listened on 18080 |
+  | sets 18787 | no `PORT` | listened on 18787 |
+  | sets 18787 | `PORT=18787` | listened on 18787 |
+  | sets 18787 | `PORT=18080` | `server.port is 18787 but the environment sets PORT=18080; remove server.port to listen on the port the host assigns, or make the two match` |
+  | leaves `server.port` out | `PORT=70000` | `PORT must be an integer <= 65535` |
+  | leaves `server.port` out | `PORT=http` | `PORT must be an integer >= 1` |
+  | leaves `server.port` out | `PORT=18080`, `TOKEN_BUDGET=1000` | `TYR_CONFIG_FILE cannot be combined with legacy configuration variable: TOKEN_BUDGET` |
+
+- **Before and after, in containers.** An image built from the `v0.36.1` tag
+  and the 0.37.0 image were each started seven ways and probed from inside
+  the container. The file that sets `server.port` is the 0.36.1 example, and
+  the one that leaves it out is the 0.37.0 example. The four starts that
+  0.36.1 accepted listen on the same port in 0.37.0. The three it refused are
+  the ones that change.
+
+  | Start | 0.36.1 | 0.37.0 |
+  |---|---|---|
+  | file sets `server.port` 8787, no `PORT` | 8787 | 8787 |
+  | file leaves `server.port` out, no `PORT` | 8787 | 8787 |
+  | no file, `OPENAI_UPSTREAM_URL` set, no `PORT` | 8787 | 8787 |
+  | no file, `OPENAI_UPSTREAM_URL` set, `PORT=8080` | 8080 | 8080 |
+  | file leaves `server.port` out, `PORT=8080` | refused | 8080, and nothing on 8787 |
+  | file sets `server.port` 8787, `PORT=8787` | refused | 8787 |
+  | file sets `server.port` 8787, `PORT=8080` | refused | refused, naming both ports |
+
+  Each refusal by 0.36.1 was `TYR_CONFIG_FILE cannot be combined with legacy
+  configuration variable: PORT`, with exit code 1.
+- **The compiled output.** Of the 44 files in `dist/`, four differ from a
+  build of the `v0.36.1` tag: `config.js`, `config.d.ts`, `version.js` and
+  `version.d.ts`. The two declaration files differ in the version literal and
+  in two added comments, so no exported type or signature changed.
+
+`tyr validate` reads the file alone: with `PORT=3000` in the shell it reported
+port 8787 for `config/tyr.example.yaml`. The complete example in
+`guides/configuration.md`, which also leaves `server.port` out, passed
+validation and started on a `PORT` of 18081.
+
+Not verified: a deployment on Cloud Run, Knative, Heroku or any other host
+that assigns the port. What those hosts set is taken from their documentation,
+read on 2026-12-03. Nothing was run on Windows.
+
+## Live demo (0.37.0)
+
+`npm run demo` starts the evaluation's provider and identity server, Tyr from
+`dist/` with `eval/tyr.eval.yaml`, the callers, and a page server that answers
+on loopback only. `npm run verify:demo` starts the same stack and reads the
+page's own event stream and controls. It passes only if:
+
+- the page and its typeface are served;
+- a caller count outside its range is refused with `400`, and a request from
+  another origin with `403`;
+- sent straight to the provider, fewer than 90% of interactive requests
+  complete;
+- sent through Tyr, every interactive request completes, the provider rejects
+  nothing, Tyr sheds batch work and some batch work completes;
+- the provider's slots name their callers on both routes, and Tyr's admission
+  classes are reported;
+- no request fails for a reason other than a `429`.
+
+It passed on Node.js 24.22.1 in about 13 seconds. It is not part of
+`release:check` or CI.
+
+The page was looked at in a Chromium-based browser, in its light and dark
+color schemes and at a width of 375 px, where the slots strip stays on one row
+and the page does not scroll sideways. The strip shows, for each kind of
+caller, the median number of slots it held over the last nine ticks, about one
+second, so a slot that is free for a moment between two requests does not
+flicker.
+
+The evaluation runner starts Tyr without the caller's own Tyr variables. With
+all of them set in the calling shell, `node eval/run.mjs --quick --assert`
+passed: the 23 legacy names Tyr refuses next to a file, `PORT`, and five
+`TYR_*` settings, among them a `TYR_CONFIG_FILE` that names a missing file.
+The runner's list of names is a copy of the one in `src/config.ts`, which does
+not export it, plus `PORT`; the same check confirms the two agree.
+
+### The recorded page
+
+The documentation site carries the page with a recorded run inside it, because
+GitHub Pages serves files and the live page needs the stack behind it.
+`npm run demo:record` starts the stack with the default callers sending
+through Tyr, switches them to the provider for 96 seconds and back to Tyr for
+96 seconds, each switch made as a second ends, and writes what the page's
+event stream said to `demo/recording.json`. It stops and writes nothing if the
+route or a caller count is changed from outside, if anything but the demo's
+callers holds a provider slot, or if the provider or Tyr stops answering. At
+the end it writes the file only if, after each route's first three seconds,
+the run shows what `verify:demo` asserts about traffic, no request failed in
+those first seconds either, and every second has at least five readings of
+the provider's slots.
+
+The recording in this release was made on Node.js 24.22.1 with Tyr 0.37.0, in
+198 seconds. After each route's first three seconds it holds:
+
+| | Straight to the provider | Through Tyr |
+| --- | --- | --- |
+| Interactive requests completed | 20 of 1,322 | 367 of 367 |
+| Batch requests completed | 1,463 | 920 |
+| Rejected by the provider | 8,673 | 0 |
+| Rejected by Tyr | 0 | 8,683, all of them batch |
+
+The file is 38.6 kB. A run in which the number of batch callers was changed
+three seconds into the recording exited 1 one second later and wrote no file.
+
+`npm run docs` now runs `demo/export.mjs` after TypeDoc. It wrote
+`docs/demo/index.html` (81.9 kB), the font (45.7 kB) and the font's license,
+both byte-identical to the files in the `@fontsource-variable/ibm-plex-sans`
+package, and the five tests of the `Docs` workflow's verify step passed on
+that output. The export refuses a recording the page could not play. Given
+12 damaged copies of the recording, among them a wrong format number, a
+missing stretch, stretches of different lengths, a second without ticks and a
+tick that holds more slots than the provider has, then a truncated file and
+no file, it exited 1 each time, named the fault, and wrote nothing.
+
+The `Docs` workflow builds on Linux, so the same build was run in a
+`node:24-alpine` container with Node.js 24.23.0, on a copy of the tracked
+files and this release's five new ones, with no `node_modules`, `dist` or
+`docs`. `npm ci` and `npm run docs` exited 0, the five tests of the workflow's
+verify step passed, and `docs/demo/index.html`, the font and its license came
+out byte-identical to the Mac's.
+
+The exported page was looked at in a Chromium-based browser. A static file
+server served it from the folder `/tyr-admission-controller/demo/`, the path
+GitHub Pages serves this repository's site under:
+
+- the page asked for one file besides itself, its font, and the browser's
+  console stayed empty under the page's content security policy, which allows
+  no connection;
+- it opens through Tyr with the charts full: the last 45 seconds straight to
+  the provider, then the first 45 through Tyr;
+- the switch plays the other route from that route's own switch, by pointer
+  and by keyboard;
+- left on one route past the end of its 96 seconds, the page's table matched
+  the recording second for second across the point where it repeats, on both
+  routes;
+- with the tab reported as hidden, nothing was redrawn for three seconds, and
+  the page went on when the tab was visible again;
+- light and dark color schemes, and a width of 375 px, where the page does not
+  scroll sideways.
+
+Not verified: the live demo on Linux or Windows, either page in Firefox or
+Safari, and the evaluation's live mode against OpenAI. The recorded page was
+not looked at on GitHub Pages itself, because nothing was pushed, and the
+`Docs` workflow was not run on GitHub Actions.
 
 ## Library update (0.36.1)
 
@@ -603,7 +777,7 @@ still has no synchronous control-plane call.
 
 ## Carried-forward compatibility
 
-Tyr 0.36.1 retains the native Anthropic Messages, OpenAI Chat Completions, and
+Tyr 0.37.0 retains the native Anthropic Messages, OpenAI Chat Completions, and
 OpenAI Responses routes from 0.29.0. Responses requests stay stateless unless
 `responsesState` is configured. Existing identity, routing,
 managed-mode, provenance, timing, retry-hint, and progressive-reconciliation
@@ -637,32 +811,36 @@ git diff --check
 
 ## Recorded results
 
-The full release gate passed on the development Mac on 2026-11-29, after a
-clean `npm ci` on Node.js 24.18.0. It ran on Node.js 24.18.0 in about 44
-seconds and on Node.js 22.23.1 in about 47 seconds. On each:
+The full release gate passed on the development Mac on 2026-12-03, after a
+clean `npm ci` on Node.js 24.22.1. It ran on Node.js 24.22.1 and on Node.js
+22.23.1, in about 46 seconds on each. On each:
 
-- 22 Vitest files passed, containing 341 tests;
+- 22 Vitest files passed, containing 346 tests;
 - every executable verifier passed, including the seven borrowed-restoration
   assertions, `verify:responses-state` and the seven `verify:stop` assertions;
 - telemetry smoke passed.
 
-On Node.js 24.18.0:
+On Node.js 24.22.1:
 
 - both shipped YAML examples passed runtime CLI validation;
-- `git diff --check` passed;
+- `git diff --check` passed, and the new files have no whitespace errors;
 - `npm run verify:vendor-provenance` passed: the three vendored artifacts
   match their published releases;
-- `npm run docs` built the site with no errors and no warnings;
-- `npm pack --dry-run` included 68 files, approximately 184.6 kB packed and
-  752.9 kB unpacked;
+- `npm run docs` built the site and exported the recorded demo, with no
+  errors and no warnings;
+- `npm run verify:demo` passed;
+- `npm pack --dry-run` included 68 files, approximately 189.2 kB packed and
+  765.6 kB unpacked;
 - `docker build --no-cache .` built the image for `linux/arm64` with Docker
   29.8.0. Started with `config/tyr.example.yaml` mounted read-only, the
   container answered `GET /healthz` with `200`, reported
-  `tyr_build_info{version="0.36.1"} 1` on `/metrics`, and ran
-  `async-bulkhead-llm@3.19.1`, with its 238 files, on Node.js 24.22.3 as the
-  `node` user.
+  `tyr_build_info{version="0.37.0"} 1` on `/metrics`, and ran
+  `async-bulkhead-llm@3.19.1`, with its 238 files, on Node.js 24.23.0 as the
+  `node` user. The health-check command of `compose.example.yaml` exited 0
+  inside it. Its `/app` holds no part of the demo or the evaluation, and its
+  `node_modules` holds the three runtime packages only.
 
-Not verified for 0.36.1: the `linux/amd64` image, the SBOM and provenance
+Not verified for 0.37.0: the `linux/amd64` image, the SBOM and provenance
 attestations, the `image` job on GitHub Actions and a pulled image. Nothing
 was run on Node.js 20, which Tyr has not supported since 0.36.0. CI was not
 run for this record.

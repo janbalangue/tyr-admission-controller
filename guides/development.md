@@ -38,11 +38,18 @@ npm run verify:stop
 npm run verify:demand
 npm run verify:admission-provenance
 npm run verify:eval
+npm run verify:demo
 npm run release:check
 
 # Self-serve evaluation
 npm run eval
 npm run eval:serve
+
+# Live demo page for the evaluation stack
+npm run demo
+
+# A new recording for the demo page on the documentation site
+npm run demo:record
 
 # Zero-cost metrics demonstration
 npm run demo:up
@@ -50,6 +57,26 @@ npm run demo:normal
 npm run demo:overload
 npm run demo:down
 ```
+
+## The recorded demo
+
+The documentation site carries the live demo's page at
+[`/demo/`](https://janbalangue.github.io/tyr-admission-controller/demo/), where
+no stack runs behind it. `npm run docs` writes it there after the guides:
+`demo/export.mjs` puts `demo/recording.json` inside `demo/live.html`, and the
+page replays the recording through the code that draws a live run. The switch
+between the provider and Tyr chooses which part of the recording plays. The
+caller counts are the recording's, so the exported page shows them without
+sliders.
+
+`npm run demo:record` makes a new recording. It runs the demo's default callers
+for 96 seconds straight to the provider and 96 seconds through Tyr, which takes
+a little over three minutes and needs the ports `npm run demo` uses. It writes
+the file only if the run shows what `npm run verify:demo` asserts about
+traffic. Record again after a change to what the page is sent or to the demo's
+workload. The page says which Tyr version its recording came from, so a release
+does not need a new one. `demo/export.mjs` refuses a recording the page could
+not play, which fails `npm run docs` and the `Docs` workflow.
 
 ## Repository layout
 
@@ -95,13 +122,19 @@ test/
 eval/
   run.mjs           self-serve evaluation runner (npm run eval, eval:serve, verify:eval)
   tyr.eval.yaml     single-node evaluation configuration with admission classes
-  provider.mjs      capacity-limited mock OpenAI provider
+  provider.mjs      capacity-limited mock OpenAI provider, which also reports who holds each slot
   identity.mjs      local evaluation-only JWT issuer
+  environment.mjs   the environment the evaluation and the live demo start Tyr with: the caller's, without Tyr's own variables
   sdk/              OpenAI SDK quickstarts for Node and Python
 guides/             topical documentation, also published as the documentation site
-typedoc.json        documentation site configuration (npm run docs)
+typedoc.json        documentation site configuration (npm run docs, which also exports the recorded demo)
 Dockerfile          production multi-stage image
 compose.example.yaml local file-configured container example
-demo/                mock provider, Prometheus, Grafana, dashboard, and load generator
+demo/
+  live.mjs          live demo runner: the evaluation stack, the callers, and the page's server (npm run demo, verify:demo, demo:record)
+  live.html         live demo page, set in IBM Plex Sans from the @fontsource-variable/ibm-plex-sans dev dependency
+  recording.json    one recorded run of the live demo, which the page on the documentation site replays
+  export.mjs        writes the page with that recording inside it, and its font, as static files (npm run docs)
+  ...               mock provider, Prometheus, Grafana, dashboard, and load generator (npm run demo:up)
 EVALUATION.md       evaluation checklist
 ```

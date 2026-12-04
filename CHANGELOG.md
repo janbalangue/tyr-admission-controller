@@ -8,6 +8,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-03
+
+### Added
+
+- `npm run demo` starts the evaluation stack and opens a local page that shows
+  it live: how many of the mock provider's slots each kind of caller holds,
+  and what happens to interactive and batch requests second by second. A
+  switch sends the callers straight to the provider or through Tyr, and two
+  sliders set how many of each there are. `npm run verify:demo` drives the
+  page's own API and fails unless interactive traffic is protected once it is
+  routed through Tyr. It is not yet part of `release:check` or CI.
+- A recorded run of that page on the documentation site, at
+  [`/demo/`](https://janbalangue.github.io/tyr-admission-controller/demo/),
+  where no stack runs behind it. `npm run demo:record` runs the default
+  callers for 96 seconds on each route and writes what the page was sent to
+  `demo/recording.json`, but only if the run shows what `verify:demo` asserts.
+  `npm run docs` now also runs `demo/export.mjs`, which puts the recording
+  inside the page and writes it, with its font, into the site, and the `Docs`
+  workflow fails without it. The exported page replays the recording through
+  the code that draws a live run. Its switch chooses which route's part
+  plays, it shows the caller counts without sliders, and it requests nothing
+  but its font.
+- The evaluation provider reports which caller holds each slot at `GET /slots`.
+  A caller names itself in the request's `user` field, which the evaluation
+  leaves unset.
+- The README says what Tyr replaces: letting the provider's 429 decide, and a
+  fixed cap on calls in flight.
+- Tests of the listen port in file mode: `PORT` alone, a `server.port` that
+  matches it and one that differs, a `PORT` that is not a port, another
+  legacy variable next to `PORT`, and a file loaded directly.
+
+### Changed
+
+- With a configuration file, Tyr no longer refuses to start because `PORT` is
+  set. Cloud Run, Knative and Heroku set `PORT` for the container that serves
+  requests, so a file-configured Tyr exited at startup with `TYR_CONFIG_FILE
+  cannot be combined with legacy configuration variable: PORT`. Tyr now
+  listens on `server.port` when the file sets it, otherwise on `PORT` when
+  the host sets one, otherwise on 8787. When the file and `PORT` name
+  different ports, Tyr exits at startup and names both. The other legacy
+  variables are still refused next to a file, and a deployment that started
+  before starts the same way. `tyr validate` and `loadRuntimeConfigFile` read
+  the file alone and do not consult `PORT`. `config/tyr.example.yaml` and the
+  complete example in the configuration guide no longer set `server.port`, so
+  a file copied from either listens on the port such a host assigns and still
+  listens on 8787 under Docker or Compose.
+- New dev dependency `@fontsource-variable/ibm-plex-sans` (OFL-1.1), the
+  typeface of the demo page. The demo's own server sends it to the browser. It
+  is not in the container image or the npm package.
+
+### Fixed
+
+- `npm run eval`, `npm run eval:serve` and `npm run verify:eval` now start
+  when the shell that runs them sets `PORT` or another of Tyr's legacy
+  configuration variables. Before, Tyr refused its config file next to the
+  variable and the run ended with `tyr exited (1)`. The runner now starts Tyr
+  without the caller's legacy variables and `TYR_*` settings, so
+  `eval/tyr.eval.yaml` alone configures it. The rest of the caller's
+  environment still reaches Tyr, which in live mode needs the machine's proxy
+  and certificate settings to call OpenAI.
+
+### Compatibility
+
+- The only startups that differ from 0.36.1 are ones it refused: a
+  configuration file next to a `PORT` in the environment. With a file and no
+  `PORT`, and in legacy environment mode, Tyr listens where it did.
+- Tyr's own source changed in two ways: the version constant, and how
+  `config.ts` decides the listen port in file mode. The vendored
+  `async-bulkhead-llm` is still 3.19.1.
+- TypeScript embedders: no exported type or function signature changed.
+- `config/tyr.schema.json`, routes, `/stats`, `/metrics` and audit events are
+  as in 0.36.1. `server.port` was already optional in the schema.
+- The demo, the evaluation and the demo's typeface are not in the npm package
+  or the container image, which still exposes port 8787.
+
 ## [0.36.1] - 2026-11-29
 
 ### Changed

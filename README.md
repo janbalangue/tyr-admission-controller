@@ -8,7 +8,9 @@
 
 📖 **[Full documentation →](https://janbalangue.github.io/tyr-admission-controller/)**
 
-> **Status:** v0.36.1, pre-1.0, licensed under Apache-2.0 (see
+▶️ **[Recorded demo →](https://janbalangue.github.io/tyr-admission-controller/demo/)**
+
+> **Status:** v0.37.0, pre-1.0, licensed under Apache-2.0 (see
 > [`LICENSE.txt`](LICENSE.txt)). Built on
 > [`async-bulkhead-llm@3.19.1`](https://www.npmjs.com/package/async-bulkhead-llm).
 
@@ -59,6 +61,32 @@ SDK, or a provider's rate limits and spend caps. Tyr does not translate between
 Anthropic and OpenAI request formats, and its token estimate is for load
 shedding, not billing.
 
+## What it replaces
+
+Tyr takes over two jobs that a service usually does for itself or leaves to
+the provider.
+
+- **Letting the provider's 429 decide.** With nothing in front of a provider,
+  the provider chooses which request fails, and it chooses whichever one
+  arrives while it is full. Callers find out by being rejected, and retry into
+  the same contention. Tyr makes that decision before the call, by workload.
+  Callers still retry, but on a 429 from Tyr, which names its reason and, when
+  Tyr has enough evidence, says how long to wait.
+- **A fixed cap on calls in flight.** A semaphore in each service counts
+  requests. It does not know how large a request is or which workload sent it.
+  A Tyr pool has the same cap, and can add a ceiling on the tokens in flight
+  and a protected floor and hard ceiling for each admission class.
+
+The first is what the [evaluation](#evaluate-tyr-in-five-minutes) and the live
+demo compare Tyr with: the same callers, sent straight to the provider.
+
+A limiter that several replicas share through a store such as Redis is a
+different case. One Tyr process knows only its own pools, so on its own Tyr
+does not replace it. [Latchflo managed mode](guides/latchflo.md) is the
+fleet-wide counterpart. Tyr also leaves a per-minute rate limiter in place,
+along with everything else under
+[What it deliberately doesn't do](#what-it-deliberately-doesnt-do).
+
 ## Evaluate Tyr in five minutes
 
 You need Node.js 22 or newer. You do not need an API key, Docker, Kubernetes,
@@ -92,6 +120,25 @@ Interactive and batch traffic sharing a provider that serves 8 requests at a tim
 The evaluation config gives interactive traffic three protected slots and holds
 batch to a ceiling of five, so the provider never goes over capacity. The cost
 is batch throughput: slots reserved for interactive traffic sometimes sit idle.
+
+To watch the same thing happen, run the live demo:
+
+```bash
+npm run demo
+```
+
+It starts the same three processes and opens a page at
+`http://127.0.0.1:8788`. The page shows how many of the provider's eight
+slots each kind of caller holds, and what happens to interactive and batch
+requests second by second. A switch sends the callers straight to the provider or
+through Tyr, and two sliders set how many of each there are. Press Ctrl-C to
+stop it.
+
+The documentation site has
+[a recorded run of that page](https://janbalangue.github.io/tyr-admission-controller/demo/),
+for a look before you clone anything. It replays 96 seconds on each route with
+the default callers, and its switch works. It has no sliders, because a
+recording has one set of callers.
 
 To point the OpenAI SDK at Tyr, keep the stack running with `npm run eval:serve`
 and, in another terminal, run the quickstart:
@@ -137,7 +184,7 @@ docker run --rm \
   -p 127.0.0.1:8787:8787 \
   -e TYR_CONFIG_FILE=/etc/tyr/config.yaml \
   -v "$PWD/tyr.yaml:/etc/tyr/config.yaml:ro" \
-  ghcr.io/janbalangue/tyr-admission-controller:0.36.1
+  ghcr.io/janbalangue/tyr-admission-controller:0.37.0
 ```
 
 Or run it from source:

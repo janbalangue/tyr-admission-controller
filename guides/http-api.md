@@ -164,7 +164,7 @@ curl -i http://127.0.0.1:8787/v1/responses \
   }'
 ```
 
-Tyr 0.36.1 supports synchronous and streaming Responses requests. To keep
+Tyr 0.37.0 supports synchronous and streaming Responses requests. To keep
 pre-admission token reservations bounded, it rejects server-side
 `conversation`, stored `prompt` templates, `item_reference`,
 `background: true`, and provider-managed retrieval/computer tools.

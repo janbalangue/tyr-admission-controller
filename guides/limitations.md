@@ -30,7 +30,7 @@ title: Known limitations
 - Upstream response headers are not generally passed through; Tyr returns the
   upstream status and body with a normalized content type.
 - There is no Anthropic/OpenAI format translation.
-- Response memory is per process in v0.36.1. A `previous_response_id`
+- Response memory is per process in v0.37.0. A `previous_response_id`
   follow-up is admitted only on the replica that recorded the response it
   names, and capacity routing does not forward Responses requests that create
   or use a record. A response deleted at the provider keeps its record until

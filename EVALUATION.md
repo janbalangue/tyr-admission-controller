@@ -21,6 +21,12 @@ flood of 24 batch callers.
 - [ ] You can see the cost: batch completes fewer requests, because slots
       reserved for interactive traffic sometimes sit idle.
 
+`npm run demo` runs the same stack behind a live page at
+`http://127.0.0.1:8788`. There you switch the callers between the provider and
+Tyr, change how many there are, and watch who holds the provider's slots. The
+documentation site replays
+[a recorded run of that page](https://janbalangue.github.io/tyr-admission-controller/demo/).
+
 ## 2. Call Tyr from the OpenAI SDK
 
 ```bash
